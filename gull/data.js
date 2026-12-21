@@ -332,32 +332,26 @@ export function acceptGift(p, id) {
   p.owned.push(id)
   return true
 }
-export function buy(p, id) {
-  const item = upgrades.find((a) => a.id === id)
-  if (item) {
-    const n = p.upgrades[id]
-    if (n >= 3 || p.coins < item.cost * (n + 1)) return false
-    p.coins -= item.cost * (n + 1)
-    p.upgrades[id]++
-  } else if (typeof id === 'number') {
-    if (championById(id)) {
-      if (!p.owned.includes(id)) return false
-      p.skin = id
-      return true
-    }
-    if (!skins[id]) return false
-    if (!p.owned.includes(id)) {
-      const price = skinPrice(p, id)
-      if (p.coins < price) return false
-      p.coins -= price
-      p.owned.push(id)
-    }
-    p.skin = id
-  } else {
-    const b = boosts.find((a) => a.id === id)
-    if (!b || p.boosts.includes(id) || p.coins < b.cost) return false
-    p.coins -= b.cost
-    p.boosts.push(id)
+// A zero price equips an owned skin. A null price means the item is unavailable.
+export function purchasePrice(p, id) {
+  if (typeof id === 'number') {
+    if (championById(id)) return p.owned.includes(id) ? 0 : null
+    if (!skins[id]) return null
+    return p.owned.includes(id) ? 0 : skinPrice(p, id)
   }
+  const item = upgrades.find((a) => a.id === id)
+  if (item) return p.upgrades[id] < 3 ? item.cost * (p.upgrades[id] + 1) : null
+  if (p.boosts.includes(id)) return null
+  return boosts.find((a) => a.id === id)?.cost ?? null
+}
+export function buy(p, id, quotedPrice) {
+  const price = purchasePrice(p, id)
+  if (price == null || price > p.coins || (quotedPrice !== undefined && price !== quotedPrice)) return false
+  p.coins -= price
+  if (typeof id === 'number') {
+    if (!p.owned.includes(id)) p.owned.push(id)
+    p.skin = id
+  } else if (Object.hasOwn(p.upgrades, id)) p.upgrades[id]++
+  else p.boosts.push(id)
   return true
 }

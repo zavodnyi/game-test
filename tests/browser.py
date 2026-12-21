@@ -236,6 +236,10 @@ def verify(p, base):
     assert p.locator('.creature').count()==3
     assert '+1 сердце' in p.inner_text('.wardrobe')
     click('skin:41')
+    assert state()['skin']!=41 and state()['coins']==12000
+    assert '+1 сердце' in p.inner_text('#purchase')
+    p.locator('#purchase button[value=buy]').click()
+    p.wait_for_selector('#purchase:empty', state='attached')
     assert state()['skin']==41 and state()['coins']==5660
     p.wait_for_function("() => scores.style===110")
     assert ['style',110] in p.evaluate('calls')

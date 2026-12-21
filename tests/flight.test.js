@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Flight, duration, hazardBox, route } from '../gull/flight.js'
-import { buy, fresh, unlocked, foods } from '../gull/data.js'
+import { buy, fresh, unlocked, foods, purchasePrice } from '../gull/data.js'
 
 function simulate(control, rng = () => 0.35, profile = fresh()) {
   const run = new Flight(profile, rng)
@@ -81,6 +81,29 @@ test('Prices, maximum level, boost duplication, owned skins and achievement', ()
   assert.equal(unlocked(p, 0), false)
   p.total++
   assert.ok(unlocked(p, 0))
+})
+test('A purchase uses the confirmed price exactly once, even if the price or balance changes', () => {
+  const p = fresh()
+  p.coins = 5000
+  const wings = purchasePrice(p, 'wings')
+  assert.equal(wings, 200)
+  assert.ok(buy(p, 'wings', wings))
+  assert.equal(buy(p, 'wings', wings), false)
+  assert.equal(p.upgrades.wings, 1)
+  assert.equal(p.coins, 4800)
+  const fullPrice = purchasePrice(p, 18)
+  assert.equal(fullPrice, 3300)
+  assert.ok(buy(p, 3, 1000))
+  assert.equal(buy(p, 3, 1000), false)
+  assert.equal(buy(p, 18, fullPrice), false)
+  assert.equal(p.coins, 3800)
+  assert.equal(p.skin, 3)
+  const discounted = purchasePrice(p, 18)
+  assert.equal(discounted, 2300)
+  p.coins = discounted - 1
+  assert.equal(buy(p, 18, discounted), false)
+  assert.equal(p.coins, discounted - 1)
+  assert.ok(!p.owned.includes(18))
 })
 test('All foods and hazards reachable, course includes a guaranteed Vladivostok bao', () => {
   const found = new Set(),

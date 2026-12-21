@@ -75,6 +75,9 @@ def test_sync(browser, url):
     phone.screenshot(path='dist/phone-guest.png')
     click(phone, 'skins')
     click(phone, 'skin:3')
+    assert phone.evaluate("JSON.parse(localStorage['seagull:1']).coins")==12455
+    phone.locator('#purchase button[value=buy]').tap()
+    phone.wait_for_selector('#purchase:empty', state='attached')
     click(phone, 'close')
     click(phone, 'cloud')
     click(phone, 'login')

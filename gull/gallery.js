@@ -8,6 +8,7 @@ import {
   heroes,
   variants,
   heroId,
+  heroInfo,
   firstHero,
   heroCount,
   hatOffsets,
@@ -58,6 +59,11 @@ function heroArt(i, j) {
   const [x, y] = hatOffsets[i]
   return `<span class="creature" style="${tile('heroes', i)};--hat-x:${50 + (x * 100) / 63}%;--hat-y:${50 + (y * 100) / 47}%">${hat ? '<i data-icon="' + hat + '"></i>' : ''}</span>`
 }
+export function skinArt(id) {
+  if (id < firstHero) return `<img draggable="false" alt="" src="${bird(id).toDataURL()}">`
+  const { index, variant } = heroInfo(id)
+  return heroArt(index, variant)
+}
 export function wardrobe(p, section, { button, cash, tabs }) {
   let html = tabs([
     ['classic', 'Чайки'],
@@ -79,7 +85,8 @@ export function wardrobe(p, section, { button, cash, tabs }) {
         ? 'Скидка 1 000 монет на первый суперскин уже учтена в ценах.'
         : 'Купи любой платный скин чайки и получи скидку 1 000 монет на первый суперскин.') +
       '</p>'
-  function card(i, name, pic) {
+  function card(i, name) {
+    const pic = skinArt(i)
     const equipped = p.skin === i,
       owned = p.owned.includes(i)
     const gift = canGift(p, i)
@@ -96,7 +103,7 @@ export function wardrobe(p, section, { button, cash, tabs }) {
       html +
       `<div class="wardrobe">${skins
         .slice(0, firstHero)
-        .map(([name], i) => card(i, name, `<img draggable="false" alt="" src="${bird(i).toDataURL()}">`))
+        .map(([name], i) => card(i, name))
         .join('')}</div>`
     )
   if (section === 'heroes') {
@@ -142,7 +149,7 @@ export function wardrobe(p, section, { button, cash, tabs }) {
   const i = Number(section.slice(4))
   return (
     html +
-    `<h3 class="setname">${heroes[i]}</h3><div class="wardrobe">${variants.map((v, j) => card(heroId(i, j), v, heroArt(i, j))).join('')}</div>` +
+    `<h3 class="setname">${heroes[i]}</h3><div class="wardrobe">${variants.map((v, j) => card(heroId(i, j), v)).join('')}</div>` +
     button('tab:heroes', 'Все персонажи', 'wide')
   )
 }

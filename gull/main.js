@@ -7,6 +7,7 @@ import {
   bonusPercent,
   recordTime,
   canEquip,
+  perk,
   giftReady,
   grantGold,
   goldAmount,
@@ -28,16 +29,17 @@ import {
   progress,
   unlocked,
   pending,
+  purchasePrice,
   buy,
   acceptGift,
 } from './data.js'
 import { makeWorld } from './world.js'
 import { bird } from './bird.js'
 import { guide, train } from './guide.js'
-import { wardrobe as skinList, museum, stats } from './gallery.js'
+import { wardrobe as skinList, skinArt, museum, stats } from './gallery.js'
 import { homeArt, loadEngine } from './resources.js'
 import { setupSheets, coastTile } from './atlas.js'
-import { championById, countTheft, relicName } from './collections.js'
+import { championById, countTheft, firstHero, relicName } from './collections.js'
 import { tracks } from './music.js'
 import { sound, unlock, audio } from './sound.js'
 import * as net from './platform.js'
@@ -70,6 +72,7 @@ paintIcons()
 
 const profile = net.restore()
 const panel = $('#panel'),
+  purchase = $('#purchase'),
   home = $('#home'),
   flight = $('#flight'),
   coach = $('#coach')
@@ -508,14 +511,14 @@ function shop() {
     (permanent ? upgrades : boosts)
       .map((item) => {
         const level = profile.upgrades[item.id] || 0,
-          bought = profile.boosts.includes(item.id) || level === 3
+          price = purchasePrice(profile, item.id)
         return listing(
           icon(item.icon),
           item.name + (permanent ? ' · ' + level + '/3' : ''),
           item.info,
-          bought
+          price === null
             ? button('done', permanent ? 'Макс.' : 'Готово', 'done', 'disabled')
-            : button('buy:' + item.id, cash(item.cost * (1 + level)), 'gold'),
+            : button('buy:' + item.id, cash(price), 'gold'),
         )
       })
       .join('') +
@@ -524,6 +527,52 @@ function shop() {
 }
 function wardrobe() {
   return skinList(profile, section, { button, cash, tabs })
+}
+function confirmPurchase(id, price, upgrade) {
+  const title = upgrade ? 'Купить улучшение?' : id >= firstHero ? 'Купить суперскин?' : 'Купить скин?'
+  const discount = upgrade ? 0 : skins[id][5] - price
+  const name = upgrade?.name ?? skins[id][0]
+  const description = upgrade?.info ?? perk(id).text ?? 'Сразу наденем этот скин'
+  $('#notice').hidden = true
+  purchase.returnValue = ''
+  purchase.innerHTML = `<header><h2 id="purchase-title">${title}</h2>
+    <button class="pixel square" aria-label="Закрыть" value="cancel">${icon('close')}</button></header>
+    <div class="contents" id="purchase-details">
+      <div class="purchase-item">
+        <div class="preview">${upgrade ? icon(upgrade.icon) : skinArt(id)}</div>
+        <div><div id="purchase-name">${name}</div>
+          ${upgrade ? '<strong>Уровень ' + (profile.upgrades[id] + 1) + ' из 3</strong>' : ''}
+          <p>${description}</p></div>
+      </div>
+      ${discount ? '<p class="discount">Скидка ' + fmt(discount) + ' монет уже учтена</p>' : ''}
+      <div class="purchase-total">
+        <div><p>Цена</p>${cash(price)}</div>
+        <div><p>Останется</p>${cash(profile.coins - price)}</div>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="pixel" value="cancel" autofocus>Отмена</button>
+      <button class="pixel gold" value="buy" disabled>Купить</button>
+    </div>`
+  paintIcons(purchase)
+  for (const b of purchase.querySelectorAll('button')) b.onclick = () => purchase.close(b.value)
+  return new Promise((resolve) => {
+    const accept = purchase.querySelector('[value="buy"]')
+    // Ignore the second tap of a double-tap on the shop card.
+    const timer = setTimeout(() => {
+      accept.disabled = false
+    }, 300)
+    purchase.addEventListener(
+      'close',
+      () => {
+        clearTimeout(timer)
+        purchase.replaceChildren()
+        resolve(purchase.returnValue === 'buy')
+      },
+      { once: true },
+    )
+    purchase.showModal()
+  })
 }
 function treats() {
   const t = tabs([
@@ -981,7 +1030,8 @@ function close() {
 }
 
 async function action(go, el) {
-  if (watching || $('#game').inert) return
+  // Keep the shop locked until the dialog's close event finishes the pending transaction.
+  if (watching || purchase.childElementCount || $('#game').inert) return
   unlock()
   const [cmd, arg] = go.split(':')
   if (cmd !== 'squawk') sound('tap')
@@ -1172,8 +1222,18 @@ async function action(go, el) {
       }
       break
     case 'skin':
-    case 'buy':
-      if (buy(profile, cmd === 'skin' ? +arg : arg)) {
+    case 'buy': {
+      const id = cmd === 'skin' ? +arg : arg
+      const price = purchasePrice(profile, id)
+      if (price === null) return
+      if (price > profile.coins) return notify('Не хватает монет')
+      const upgrade = upgrades.find((item) => item.id === id)
+      if (price > 0 && (cmd === 'skin' || upgrade)) {
+        const confirmed = await confirmPurchase(id, price, upgrade)
+        if (!panel.open || !el.isConnected) return
+        if (!confirmed) return el.focus({ preventScroll: true })
+      }
+      if (buy(profile, id, price)) {
         store()
         if (cmd === 'skin') net.submit(profile, 'style')
         sound('buy')
@@ -1185,8 +1245,9 @@ async function action(go, el) {
               ? 'Готово к следующему вылету!'
               : 'Улучшение куплено!',
         )
-      } else notify('Не хватает монет')
+      } else notify('Покупка не прошла. Проверь цену и баланс.')
       break
+    }
     default:
       if (renderers[cmd]) open(cmd)
   }
