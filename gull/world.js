@@ -1,0 +1,483 @@
+import { bird } from './bird.js'
+import { surface, url } from './pixels.js'
+
+// Atlas frames use actual sprite extents, not a regular grid.
+export const foodFrames = [
+  [25, 50, 299, 257],
+  [337, 43, 288, 263],
+  [640, 50, 280, 257],
+  [968, 20, 220, 303],
+  [40, 333, 286, 290],
+  [337, 348, 280, 259],
+  [620, 366, 316, 211],
+  [939, 325, 276, 285],
+  [23, 640, 304, 285],
+  [329, 675, 300, 224],
+  [640, 633, 263, 287],
+  [945, 623, 284, 305],
+  [16, 964, 322, 251],
+  [383, 936, 185, 294],
+  [619, 942, 280, 288],
+  [915, 954, 318, 272],
+]
+const propFrames = [
+  [20, 11, 273, 308],
+  [330, 9, 278, 313],
+  [642, 8, 277, 309],
+  [965, 0, 277, 318],
+  [0, 326, 302, 306],
+  [312, 326, 299, 306],
+  [632, 326, 295, 306],
+  [937, 326, 307, 306],
+  [0, 638, 316, 300],
+  [336, 638, 256, 299],
+  [620, 686, 333, 194],
+  [1003, 637, 182, 296],
+  [6, 944, 307, 304],
+  [359, 957, 228, 286],
+  [634, 948, 301, 292],
+  [965, 970, 276, 262],
+]
+const speech = [
+  'Моя еда!',
+  'Эй, отдай!',
+  'Вот нахал!',
+  'Кыш-кыш!',
+  'Опять ты?!',
+  'Я за это платил!',
+  'Оставь хоть кусь!',
+  'Полиция!',
+]
+const frames = {
+  coasts: [
+    [0, 1, 887, 442],
+    [0, 445, 887, 441],
+    [0, 888, 887, 441],
+    [0, 1331, 887, 442],
+  ],
+  food: foodFrames,
+  sprites: propFrames,
+}
+const rand = (a, b) => a + Math.random() * (b - a)
+const load = (src) =>
+  new Promise((resolve, reject) => {
+    const img = new Image()
+    img.onload = () => resolve(img)
+    img.onerror = () => reject(Error('Не удалось загрузить ' + src.slice(0, 40)))
+    img.src = src
+  })
+
+function shore(z) {
+  const { c, rect: r } = surface(128, 55)
+  const [light, mid, dark, deep] = [
+    ['#fff0a6', '#ffce71', '#f09841', '#cf703a'],
+    ['#ffcc7e', '#c97441', '#873e34', '#4f2446'],
+    ['#eba082', '#b67178', '#814567', '#443360'],
+    ['#fff', '#b7edff', '#76b9ff', '#4643a2'],
+  ][z]
+  r(mid, 0, 0, 128, 55)
+  r(light, 0, 0, 128, 4)
+  r(dark, 0, 39, 128, 16)
+  if (z === 1 || z === 2) {
+    for (let i = 0; i < 5; i++) {
+      r(deep, 0, 10 * i, 128, 2)
+      r(light, 0, 10 * i + 2, 128, 1)
+      for (let j = 0; j < 2; j++) {
+        const x = 64 * j + 28 * (i % 2)
+        r(deep, x, 10 * i, 2, 10)
+        r(dark, x + 5, 10 * i + 5, 2, 2)
+        r(dark, x + 22, 10 * i + 6, 25)
+      }
+    }
+  } else {
+    for (let i = 0; i < 80; i++) {
+      const y = 5 + Math.floor(Math.random() * 35)
+      r(i % 2 ? dark : light, Math.floor(Math.random() * 120), y, 1 + Math.floor(Math.random() * 6), 1)
+    }
+    for (let x = 0; x < 128; x += 4) r(light, x, 1, 4, Math.round(4 + 3 * Math.sin(x * 0.14)))
+  }
+  return c
+}
+
+function post() {
+  const { c, rect: r, line: l, outline } = surface(24, 192)
+  r('#80412c', 4, 1, 16, 190)
+  r('#e18243', 6, 1, 11, 190)
+  r('#ffc674', 6, 1, 3, 190)
+  for (let i = 8; i < 164; i += 31) {
+    r('#b45632', 13, i, 2, 18)
+    r('#9b482b', 9, i + 6, 1, 10)
+  }
+  for (const a of [22, 144]) {
+    for (let i = 0; i < 3; i++) {
+      l('#4c2332', 2, a + 5 * i + 5, 16, a + 5 * i, 6)
+      l('#fbad54', 2, a + 5 * i + 5, 16, a + 5 * i, 4)
+      l('#fff4bc', 2, a + 5 * i + 5, 18, a + 5 * i)
+    }
+  }
+  outline()
+  return c
+}
+function wire() {
+  const { c, rect: r, line: l, outline } = surface(72, 152)
+  for (const x of [3, 65]) {
+    r('#4f3754', x, 0, 3, 140)
+    r('#ffc343', x - 2, 130, 7, 10)
+  }
+  for (let i = 0; i < 65; i++) r('#19233d', i + 4, 119 + Math.round(Math.sin((i * Math.PI) / 64) * 10), 1, 3)
+  r('#272043', 1, 137, 70, 10)
+  r('#ffd333', 2, 138, 68, 6)
+  for (let i = 4; i < 62; i += 11) l('#22203c', i, 143, i + 5, 138, 2)
+  outline()
+  return c
+}
+
+export async function makeWorld(callbacks) {
+  const assets = {}
+  await Promise.all([
+    ...Object.keys(frames).map(
+      async (key) => (assets[key] = await load(window.inlineSprites?.[key] || './gull/art/' + key + '.png')),
+    ),
+    ...['coin', 'shine', 'star', 'shield', 'heart'].map(async (key) => (assets[key] = await load(url(key)))),
+  ])
+  return new Promise((resolve) => {
+    class Coast extends Phaser.Scene {
+      create() {
+        for (const [key, img] of Object.entries(assets)) {
+          const tex = this.textures.addImage(key, img)
+          frames[key]?.forEach((a, i) => tex.add(String(i), 0, ...a))
+        }
+        for (let i = 0; i < 4; i++) this.textures.addCanvas('land' + i, shore(i))
+        this.textures.addCanvas('wire', wire())
+        this.textures.addCanvas('post', post())
+        this.layer = this.add.container().setScale(2)
+        this.pool = []
+        this.labels = []
+        this.fx = []
+        this.onResize = () => {
+          this.w = (360 * innerWidth) / innerHeight
+          this.scale.resize(Math.round(this.w * 2), 720)
+          this.ratio = Math.min(1, this.w / 460)
+          this.s = Math.sqrt(this.ratio)
+          this.bx = Math.min(this.w * 0.23, 175)
+        }
+        addEventListener('resize', this.onResize)
+        this.onResize()
+        this.game.loop.sleep()
+        resolve(this)
+      }
+      show(run) {
+        this.onResize()
+        this.run = run
+        this.fx = []
+        this.anim = 0
+        this.quake = 0
+        this.flash = 0
+        for (let i = 0; i < 8; i++) {
+          const key = 'gull' + run.skin + 'f' + i
+          if (!this.textures.exists(key)) this.textures.addCanvas(key, bird(run.skin, i))
+        }
+        this.game.loop.wake()
+      }
+      hide() {
+        this.run = null
+        this.game.loop.sleep()
+      }
+      image(key, x, y, w, h = w, frame, angle = 0, alpha = 1) {
+        let o = this.pool[this.i]
+        if (!o) {
+          o = this.add.image(0, 0, key)
+          this.layer.add(o)
+          this.pool.push(o)
+        }
+        this.i++
+        o.setVisible(true)
+          .setTexture(key, frame === undefined ? undefined : String(frame))
+          .setPosition(x, y)
+        o.setDisplaySize(w, h).setAngle(angle).setAlpha(alpha).clearTint()
+        return o
+      }
+      text(str, x, y, px = 15, color = '#fff', a = 1) {
+        let o = this.labels[this.j]
+        if (!o) {
+          o = this.add.text(0, 0, '', {
+            fontFamily: 'Pixel, Russo, sans-serif',
+            padding: { x: 4, y: 3 },
+            stroke: '#101839',
+            strokeThickness: 3,
+          })
+          this.layer.add(o)
+          this.labels.push(o)
+          o.setOrigin(0.5)
+        }
+        this.j++
+        if (o.size !== px) {
+          o.setFontSize(px)
+          o.size = px
+        }
+        if (o.style.color !== color) o.setColor(color)
+        o.setPosition(x, y).setText(str).setVisible(true).setAlpha(a)
+        this.layer.bringToTop(o)
+      }
+      effect(ev) {
+        const { kind, e } = ev
+        const x = this.bx,
+          y = this.run.y
+        const label = (str, c = '#fff997', dy = 0) =>
+          this.fx.push({ str, c, x: x + 12, y: y - 34 + dy, life: 0.84, max: 0.84 })
+        let texture = 'star',
+          n = 9
+        if (kind === 'steal') {
+          label('+' + ev.points + (ev.combo > 1 ? '  ×' + ev.combo : ''))
+          this.fx.push({
+            str: speech[Math.floor(rand(0, speech.length))],
+            x: Math.max(x - 37, 48),
+            y: 315,
+            c: '#fff',
+            life: 0.75,
+            max: 0.75,
+            speech: true,
+          })
+        } else if (kind === 'bank') {
+          label('+' + ev.points + ' в гнезде!', '#8fffa7', 86)
+          texture = 'coin'
+          n = 15
+          this.flash = 0.16
+        } else if (kind === 'hurt') {
+          label(ev.lost ? '−' + ev.lost : 'Ай!', '#ff9e84', 18)
+          this.quake = 0.28
+          texture = 'heart'
+        } else if (kind === 'guard') {
+          label('Спасён!', '#95fffd')
+          texture = 'shine'
+        } else if (kind === 'coin') {
+          n = 3
+        } else return
+        for (let i = 0; i < n; i++)
+          this.fx.push({
+            x: x + e.x * this.ratio,
+            y,
+            texture,
+            life: 0.56,
+            max: 0.56,
+            vx: rand(-92, 92),
+            vy: rand(-169, -46),
+          })
+      }
+      background() {
+        const { w, run, s, anim } = this
+        const z = run.zone,
+          span = Math.max(625, w * 1.14)
+        const drift = Math.min(1, (run.time % 20) / 20)
+        const backX = w / 2 + (span - w) * (0.47 - 0.94 * drift)
+        this.image('coasts', backX, 155, span, 310, z)
+        if (z > 0 && drift < 0.055)
+          this.image('coasts', w / 2 - (span - w) * 0.47, 155, span, 310, z - 1, 0, 1 - drift / 0.055)
+        for (let i = 0; i < 24; i++) {
+          const a = Math.sin(i * 15 + anim * 3.2)
+          if (a > 0)
+            this.image(
+              'shine',
+              ((i * 0.367 + 1) % 1) * w,
+              245 + ((i * 31.7) % 54),
+              7 * a,
+              7 * a,
+              undefined,
+              0,
+              a,
+            )
+        }
+        const offset = run.scroll * this.ratio
+        // Timber piers and distant pilings move more slowly than the playable lane.
+        if (z === 1 || z === 2) {
+          for (let x = (-offset * 0.45) % (113 * s); x < w + 30; x += 113 * s) {
+            this.image('sprites', x, 293, 28 * s, 44, 13, 0, 0.8)
+          }
+        }
+        const tw = 128 * s
+        for (let x = -offset % tw; x < w; x += tw) this.image('land' + z, x + tw / 2, 331.5, tw + 0.5, 55)
+        if (z > 1) {
+          for (let i = 0; i < w * 0.12; i++) {
+            const x = (i * 41.51 + 5000 - ((anim * (z === 2 ? 125 : 43)) % w) + w) % w
+            const y = (73 * i + anim * (z === 2 ? 340 : 40)) % 320
+            this.image(
+              '__WHITE',
+              x,
+              y,
+              z === 2 ? 1 : 2,
+              z === 2 ? 10 : 2,
+              undefined,
+              z === 2 ? 21 : 0,
+              z === 2 ? 0.33 : 0.65,
+            )
+          }
+        }
+      }
+      entity(e) {
+        const { run, anim, s } = this
+        const x = this.bx + e.x * this.ratio,
+          y = e.y
+        if (x < -80 || x > this.w + 80) return
+        const pulse = Math.sin(anim * 6 + e.at)
+        if (e.kind === 'food') {
+          const px = x - 29 * s,
+            sz = 66 * s
+          this.image(
+            'sprites',
+            px,
+            311 - sz / 2 + (e.used ? pulse * 3 : Math.sin(anim * 3)),
+            sz * 0.9,
+            sz,
+            e.person + (e.used ? 4 : 0),
+            e.used ? pulse * 6 : 0,
+          )
+          if (e.used) return
+          const dim = 36 * s
+          const [, , fw, fh] = foodFrames[e.id]
+          this.image(
+            'food',
+            x,
+            y,
+            (dim * fw) / Math.max(fw, fh),
+            (dim * fh) / Math.max(fw, fh),
+            e.id,
+            pulse * 7,
+          )
+          for (let j = 0; j < 3; j++) {
+            const a = j * 2.1 + anim * 1.5
+            this.image(
+              'star',
+              x + Math.sin(a) * dim * 0.62,
+              y + Math.cos(a) * dim * 0.53,
+              (7 + pulse * 3) * s,
+            )
+          }
+          if (e.id === 7) this.text('ПЯН-СЕ', x, y - 35 * s, 17 * s, '#ffec43')
+        } else if (e.kind === 'nest') {
+          this.image('post', x, (y + 311) / 2, 25 * s, 311 - y)
+          this.image('food', x, y + 1.6 * pulse, 66 * s, 55 * s, 15)
+          if (!e.used && x < this.w - 28 * s) this.text('ГНЕЗДО', x, y - 40 * s, 18 * s, '#fff893')
+          if (!e.used && run.cargo) {
+            for (let j = 0; j < 5; j++) {
+              const a = j * 1.256 + anim * 2
+              this.image('star', x + Math.cos(a) * 39 * s, y + Math.sin(a) * 27 * s, 10 * s)
+            }
+          }
+        } else if (e.kind === 'coin') {
+          if (!e.used) this.image('coin', x, y, (8 + 9 * Math.abs(Math.sin(anim * 4 + e.at))) * s, 17 * s)
+        } else {
+          let tagY
+          switch (e.kind) {
+            case 'palm':
+            case 'umbrella': {
+              const palm = e.kind === 'palm'
+              this.image(
+                'sprites',
+                x,
+                palm ? 250 : 257,
+                (palm ? 106 : 98) * s,
+                palm ? 129 : 107,
+                palm ? 12 : 8,
+              )
+              tagY = palm ? 171 : 188
+              break
+            }
+            case 'ball':
+              this.image('sprites', x, y, 46 * s, 46 * s, 15, anim * 140)
+              tagY = y - 33 * s
+              break
+            case 'kite':
+              this.image('sprites', x + 6 * s, y + 14 * s, 62 * s, 76 * s, 9, pulse * 9)
+              tagY = y + 60 * s
+              break
+            case 'wire':
+              this.image('wire', x, y - 41, 74 * s, 151)
+              tagY = y + 47
+              break
+            case 'drone':
+              this.image('sprites', x, y, 63 * s, 35 * s, 10, pulse * 6)
+              tagY = y + 29 * s
+              break
+            case 'balloon':
+              this.image('sprites', x, y + 14 * s, 45 * s, 81 * s, 11, pulse * 10)
+              tagY = y + 57 * s
+              break
+          }
+          if (!e.used) this.text('!', x, tagY, 22 * s, '#ff553a')
+        }
+      }
+      update(_, ms) {
+        if (!this.run) return
+        const dt = Math.min(0.06, ms / 1000)
+        if (callbacks.paused()) return
+        this.anim += dt
+        callbacks.tick(dt)
+        const { run, bx, s, anim } = this
+        if (!run) return
+        this.i = 0
+        this.j = 0
+        this.background()
+        for (const e of run.visible) this.entity(e)
+        const y = run.y + Math.sin(anim * 5) * 1.6
+        const flap = Math.floor(anim * (run.v > 80 ? 8 : 16)) % 8
+        if (!run.invulnerable || Math.floor(anim * 12) % 2) {
+          this.image('gull' + run.skin + 'f' + flap, bx, y, 65 * s, 52 * s, undefined, run.v * 0.075)
+          for (let i = 0; i < Math.min(run.items.length, 3); i++) {
+            const id = run.items.at(-1 - i)
+            this.image(
+              'food',
+              bx + (23 - i * 12) * s,
+              y + (12 + i * 3) * s,
+              20 * s,
+              18 * s,
+              id,
+              6 * Math.sin(anim * 5 + i),
+            )
+          }
+          if (run.guard) this.image('shield', bx - 21 * s, y - 15 * s, 18 * s)
+        }
+        for (const f of this.fx) {
+          f.life -= dt
+          if (f.str) {
+            f.y -= dt * (f.speech ? 12 : 32)
+            const font = Math.round((f.speech ? 15 : 18) * s)
+            this.text(
+              f.str,
+              Math.max(f.str.length * font * 0.31, f.x),
+              f.y,
+              font,
+              f.c,
+              Math.min(1, 4 * f.life),
+            )
+          } else {
+            f.x += f.vx * dt
+            f.y += f.vy * dt
+            f.vy += 380 * dt
+            this.image(f.texture, f.x, f.y, 13 * s * Math.max(0, f.life / f.max))
+          }
+        }
+        this.fx = this.fx.filter((f) => f.life > 0)
+        if (this.flash > 0) {
+          this.image('__WHITE', this.w / 2, 180, this.w, 360, undefined, 0, this.flash)
+          this.flash -= dt
+        }
+        this.quake = Math.max(0, this.quake - dt)
+        this.layer.x = this.quake * 22 * Math.sin(anim * 96)
+        for (let i = this.i; i < this.pool.length; i++) this.pool[i].setVisible(false)
+        for (let i = this.j; i < this.labels.length; i++) this.labels[i].setVisible(false)
+      }
+    }
+    new Phaser.Game({
+      type: Phaser.CANVAS,
+      width: 1280,
+      height: 720,
+      parent: 'world',
+      backgroundColor: '#3abfff',
+      banner: false,
+      pixelArt: true,
+      scene: Coast,
+      audio: { noAudio: true },
+      input: { keyboard: false, mouse: false, touch: false },
+    })
+  })
+}

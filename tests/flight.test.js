@@ -1,0 +1,128 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { Flight, duration, hazardBox, route } from '../gull/flight.js'
+import { buy, fresh, unlocked, foods } from '../gull/data.js'
+
+function simulate(control, rng = () => 0.35) {
+  const run = new Flight(fresh(), rng)
+  while (!run.over) run.step(1 / 90, control(run.time, run))
+  return run
+}
+
+test('Both hands-off and always diving exhaust hearts before the second zone', () => {
+  for (const down of [true, false]) {
+    const f = simulate(() => down)
+    assert.equal(f.hearts, 0)
+    assert.ok(f.time < 20)
+    assert.equal(f.score, 0)
+  }
+})
+test('Stealing, combos, choice of upper nest and lower food', () => {
+  const save = new Flight(fresh()),
+    risk = new Flight(fresh())
+  for (let i = 0; i < 426; i++) {
+    save.step(0.01, i < 269)
+    risk.step(0.01, true)
+  }
+  assert.equal(save.score, 25 + 35 * 2)
+  assert.equal(save.items.length, 0)
+  assert.equal(save.banked, 1)
+  assert.equal(risk.score, 0)
+  assert.equal(risk.streak, 3)
+  assert.equal(risk.items.length, 3)
+  assert.ok(risk.cargo > save.score)
+  assert.ok(risk.coins < save.coins)
+})
+test('Shield protects once, damage never destroys banked points', () => {
+  const p = fresh()
+  p.boosts = ['guard', 'gold', 'bonus']
+  const f = new Flight(p)
+  assert.equal(f.hearts, 4)
+  f.take({ kind: 'food', id: 7 })
+  f.take({ kind: 'nest' })
+  assert.equal(f.coins, 26)
+  f.take({ kind: 'food', id: 1 })
+  f.take({ kind: 'wire' })
+  assert.equal(f.cargo, 35)
+  assert.equal(f.guard, false)
+  f.take({ kind: 'drone' })
+  assert.equal(f.hearts, 3)
+  assert.equal(f.cargo, 0)
+  assert.equal(f.streak, 0)
+  assert.equal(f.score, 150)
+})
+test('Heavy cargo slows ascent, stronger wings offset part of it', () => {
+  const climb = (count, level) => {
+    const p = fresh()
+    p.upgrades.wings = level
+    const f = new Flight(p)
+    f.y = 250
+    for (let i = 0; i < count; i++) f.take({ kind: 'food', id: 1 })
+    for (let i = 0; i < 40; i++) f.step(0.01, false)
+    return 250 - f.y
+  }
+  assert.ok(climb(0, 0) > climb(5, 3))
+  assert.ok(climb(5, 3) > climb(5, 0))
+})
+test('Prices, maximum level, boost duplication, owned skins and achievement', () => {
+  const p = fresh()
+  assert.equal(buy(p, 3), false)
+  p.coins = 365
+  assert.ok(buy(p, 3))
+  assert.ok(buy(p, 0))
+  assert.ok(buy(p, 3))
+  assert.ok(buy(p, 'guard'))
+  assert.equal(buy(p, 'guard'), false)
+  assert.equal(p.coins, 305)
+  for (let i = 0; i < 3; i++) assert.ok(buy(p, 'beak'))
+  assert.equal(p.coins, 5)
+  assert.equal(p.upgrades.beak, 3)
+  assert.equal(buy(p, 'beak'), false)
+  assert.equal(unlocked(p, 0), false)
+  p.total++
+  assert.ok(unlocked(p, 0))
+})
+test('All foods and hazards reachable, course includes a guaranteed Vladivostok bao', () => {
+  const found = new Set(),
+    hazards = new Set()
+  for (let i = 0; i < 40; i++) {
+    const r = route(() => i / 40)
+    assert.ok(r.some((e) => e.id === 7 && e.at > 40 && e.at < 60))
+    for (const ev of r) {
+      if (ev.kind === 'food') found.add(ev.id)
+      if (hazardBox(ev)) hazards.add(ev.kind)
+    }
+  }
+  assert.equal(found.size, foods.length)
+  assert.equal(hazards.size, 7)
+})
+test('A complete route is possible without upgrades or taking damage', () => {
+  function pilot(t, s) {
+    const x = t % 5,
+      n = Math.floor(t / 5)
+    if (!n) return t < 2.8
+    if (x >= 4.83) return true
+    const mid = s.y + s.v / 13 < 154
+    if (n % 3 === 0) {
+      if (x < 0.87) return true
+      if (x < 2.47) return s.y + s.v / 13 < 158
+      return x < 3.22
+    }
+    if (x < 0.81 && n >= 4) return mid
+    if (x < 0.82) return false
+    if (n >= 12 && x > 1.47 && x < 2.38) return s.y + s.v / 13 < 150
+    return x < 2.79
+  }
+  for (const seed of [0.01, 0.37, 0.71, 0.99]) {
+    const run = simulate(pilot, () => seed)
+    assert.equal(run.time, duration)
+    assert.equal(run.zone, 3)
+    assert.equal(run.hits, 0)
+    assert.ok(run.score >= 1000)
+    assert.deepEqual(
+      run.events.filter((e) => e.kind === 'zone').map((e) => e.zone),
+      [1, 2, 3],
+    )
+    assert.equal(run.events.at(-1).kind, 'end')
+  }
+})

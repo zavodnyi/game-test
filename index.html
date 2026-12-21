@@ -1,97 +1,49 @@
 <!doctype html>
 <html lang="ru">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#263d36" />
-    <meta name="description" content="ДВОР — Путь бойца. Начало пути в маленьком тренировочном зале." />
-    <title>ДВОР — Путь бойца</title>
-    <link rel="icon" href="data:," />
-    <script type="module" crossorigin src="./assets/index-CtkJO1ny.js"></script>
-    <link rel="modulepreload" crossorigin href="./assets/rolldown-runtime-WkwZ5CU-.js">
-    <link rel="modulepreload" crossorigin href="./assets/phaser-CmOm-Ik1.js">
-    <link rel="stylesheet" crossorigin href="./assets/index-Bx_pUFBJ.css">
-  </head>
-  <body>
-    <main id="app" aria-label="ДВОР — Путь бойца">
-      <section id="stage" aria-label="Тренировочный зал" tabindex="0">
-        <div id="game" aria-hidden="true"></div>
-        <p class="build-note">ДВОР · ранняя версия</p>
-        <button id="bag-action" class="bag-action" aria-label="Тренироваться у груши" hidden>
-          <span class="object-label"><strong>ГРУША</strong><span id="strength-label">Сила 10 · +2</span><span id="bag-label">Тренироваться</span></span>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#0574da">
+  <title>Чайка, отдай!</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./gull/style.css">
+  <script defer src="./gull/lib/phaser.min.js"></script>
+  <script type="module" src="./gull/main.js"></script>
+</head>
+<body>
+  <main id="game">
+    <section id="home" aria-label="Главное меню">
+      <div id="twinkles" aria-hidden="true"></div>
+      <div id="top">
+        <button data-go="shop" class="pixel wallet" aria-label="Баланс и магазин">
+          <i data-icon="coin"></i><b id="balance">0</b><i data-icon="plus"></i>
         </button>
-        <button id="rope-action" class="bag-action station-action" aria-label="Тренировать скорость на скакалке" hidden><span class="object-label"><strong>СКАКАЛКА</strong><span id="speed-label">Скорость +2</span></span></button>
-        <button id="bench-action" class="bag-action station-action" aria-label="Тренировать выносливость с гантелями" hidden><span class="object-label"><strong>ГАНТЕЛИ</strong><span id="endurance-label">Выносливость +2</span></span></button>
-        <button id="pads-action" class="bag-action station-action" aria-label="Тренировать технику на лапах" hidden><span class="object-label"><strong>ЛАПЫ</strong><span id="technique-label">Техника +2</span></span></button>
-        <button id="catalogue-action" class="bag-action catalogue-action" aria-label="Открыть каталог покупок" hidden><span class="object-label"><strong>КАТАЛОГ</strong><span id="catalogue-label">Призовые: 0</span></span></button>
-        <button id="poster-action" class="bag-action poster-action" aria-label="Открыть афишу боёв" hidden>
-          <span class="object-label"><strong>АФИША</strong><span id="poster-label">Выбрать соперника</span></span>
-        </button>
-        <button id="preparation-action" class="bag-action preparation-action" aria-label="Открыть подготовку бойца" hidden><span class="object-label"><strong>ДОСКА</strong><span>Подготовка и приёмы</span></span></button>
-        <button id="locker-action" class="bag-action locker-action" aria-label="Открыть шкафчик с приёмами" hidden><span class="object-label"><strong>ШКАФЧИК</strong><span>Три приёма на бой</span></span></button>
-        <section id="gym-context" class="object-context" aria-labelledby="context-title" hidden>
-          <header><h2 id="context-title"></h2><button id="context-close" aria-label="Закрыть подсказку"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button></header>
-          <p id="context-effect"></p><p id="context-description"></p>
-          <div id="context-stats" hidden><div id="gym-stat-values" aria-label="Характеристики на бой"></div><p id="gym-budget"></p><p id="gym-gear"></p></div>
-          <p id="context-budget"></p><p id="context-note" hidden></p>
-          <button id="gym-train" class="context-primary" hidden>Тренироваться</button><button id="gym-open" class="context-primary" hidden></button>
-        </section>
-        <p id="feedback" class="room-announcement" role="status" aria-live="polite" aria-atomic="true">Загружаем зал…</p>
-        <p id="save-warning" class="room-notice" role="alert" hidden></p>
-        <p id="room-hint" class="room-hint" hidden></p>
-        <nav id="pan-controls" class="pan-controls" aria-label="Осмотр зала" hidden>
-          <button id="pan-left" aria-label="Осмотреть зал слева"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6" /></svg></button>
-          <span>Осмотреть зал <span class="desktop-hint">· ← → или перетаскивание</span></span>
-          <button id="pan-right" aria-label="Осмотреть зал справа"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6" /></svg></button>
-        </nav>
-        <noscript>Для загрузки зала включите JavaScript в браузере.</noscript>
-      </section>
-    </main>
-    <section id="fight-poster" class="scene-surface" data-object="poster" role="dialog" aria-modal="true" aria-labelledby="poster-title" hidden>
-      <div class="poster-sheet">
-        <img id="poster-art" class="poster-art" src="./assets/ui/fight-poster.webp" alt="" width="512" height="768" />
-        <header class="poster-header"><h1 id="poster-title">Афиша боёв</h1><button id="poster-close" class="object-close" aria-label="Закрыть афишу"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button></header>
-        <div class="poster-choices">
-          <p id="poster-round" class="poster-round"></p>
-          <details id="promotion-help" class="promotion-help"><summary>Как перейти в районную лигу?</summary><div id="promotion-help-body" class="promotion-help-body"></div></details>
-          <div id="offer-list" class="offer-list"></div><p id="poster-detail" aria-live="polite"></p><button id="poster-prepare" class="choose-offer">К тренировке</button>
+        <div class="tools">
+          <button data-go="sound" class="pixel square" aria-label="Звук"><i data-icon="sound"></i></button>
+          <button data-go="help" class="pixel square" aria-label="Как играть"><i data-icon="help"></i></button>
         </div>
       </div>
-    </section>
-    <section id="preparation" class="scene-surface" data-object="training" data-step="training" role="dialog" aria-modal="true" aria-labelledby="preparation-title" hidden>
-      <div class="equipment-surface">
-        <header class="equipment-header"><h1 id="preparation-title">Доска тренировок</h1><button id="preparation-close" class="object-close" aria-label="Закрыть подготовку"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button></header>
-        <div id="preparation-opponent" class="opponent-note"></div>
-        <div id="training-menu">
-          <h2>Твой спорт</h2><div id="fighter-sport" class="sport-choice" role="group" aria-label="Базовый спорт"></div>
-          <h2 id="training-budget"></h2><div id="stat-training" class="stat-training"></div><p id="training-note"></p>
-          <button id="preparation-next" class="equipment-next">Выбрать приёмы</button>
-        </div>
-        <div id="moves-menu" hidden>
-          <p id="loadout-count"></p><div id="loadout-slots" class="loadout-slots"></div><div id="move-selection" class="move-selection"></div>
-          <p id="preparation-note" role="note"></p><footer class="locker-footer"><button id="preparation-back">К тренировкам</button><button id="start-battle" class="choose-offer">Выйти на бой</button><button id="simulate-battle" title="Автоматика выберет действия, а ты сразу увидишь итог">Рассчитать бой</button></footer>
-        </div>
+      <div class="brand">
+        <button id="hero" data-go="squawk" aria-label="Потревожить чайку"><img draggable="false" alt="" src="./gull/art/mascot.png"></button>
+        <h1 aria-label="Чайка, отдай!"><canvas id="logo"></canvas></h1>
       </div>
+      <div id="record"><i data-icon="cup"></i>Рекорд <b id="best">0</b></div>
+      <button id="play" class="pixel gold" data-go="start"><i data-icon="play"></i>Играть</button>
+      <div id="armed" aria-label="Бусты на вылет"></div>
+      <nav aria-label="Разделы игры">
+        <button class="pixel" data-go="shop"><i data-icon="shop"></i>Магазин</button>
+        <button class="pixel" data-go="skins"><i data-icon="shirt"></i>Скины</button>
+        <button class="pixel" data-go="awards"><i data-icon="medal"></i>Награды<span class="dot" hidden>!</span></button>
+        <button class="pixel" data-go="board"><i data-icon="cup"></i>Рейтинг</button>
+      </nav>
     </section>
-    <section id="catalogue" class="scene-surface" data-object="catalogue" role="dialog" aria-modal="true" aria-labelledby="catalogue-title" hidden>
-      <div class="catalogue-sheet">
-        <header class="catalogue-header"><h1 id="catalogue-title">Каталог бойца</h1><span id="catalogue-money"></span><button id="catalogue-close" class="object-close" aria-label="Закрыть каталог"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button></header>
-        <div class="catalogue-scroll">
-          <div class="catalogue-profile"><canvas id="catalogue-preview" width="320" height="192" role="img" aria-label="Твой боец в выбранной форме"></canvas><div><p id="catalogue-outfit"></p><p id="catalogue-stats"></p><p id="catalogue-collection"></p></div></div>
-          <figure id="catalogue-car" hidden><img id="catalogue-car-photo" alt="Твоя первая машина во дворе" width="240" height="160" /><figcaption>Первая машина · куплена на призовые</figcaption></figure>
-          <nav id="catalogue-categories" aria-label="Разделы каталога"></nav>
-          <p id="catalogue-note"></p><div id="catalogue-list"></div>
-        </div>
-        <footer class="catalogue-footer"><p id="catalogue-message" role="status" aria-live="polite">Выбери покупку. Призовые зарабатываются в боях.</p><p id="catalogue-save-note"></p></footer>
-      </div>
+    <section id="flight" hidden aria-label="Полёт">
+      <div id="world"></div>
+      <div id="hud"></div>
+      <div id="coach" hidden></div>
     </section>
-    <section id="battle-hud" class="battle-hud" aria-label="Управление боем" hidden>
-      <div class="battle-scoreboards">
-        <div class="scoreboard"><strong>ТЫ</strong><label>Здоровье <progress id="player-health" max="100" value="100"></progress><span id="player-health-text"></span></label><label>Энергия <progress id="player-energy" max="30" value="30"></progress></label></div>
-        <div class="scoreboard enemy-scoreboard"><div class="enemy-identity"><img id="enemy-portrait" alt="" width="36" height="36" /><strong id="enemy-name"></strong></div><label>Здоровье <progress id="enemy-health" max="100" value="100"></progress><span id="enemy-health-text"></span></label><label>Энергия <progress id="enemy-energy" max="30" value="30"></progress></label></div>
-      </div>
-      <div class="battle-tools"><button id="battle-pause">Пауза</button><button id="battle-speed">Скорость ×1</button><button id="battle-auto">Авто: выкл</button><button id="battle-simulate">К результату</button><span id="battle-turn"></span></div>
-      <div class="battle-shelf"><p id="battle-message" role="status" aria-live="polite"></p><p id="battle-save-note"></p><section id="battle-report" class="battle-report" aria-labelledby="battle-report-title" hidden><h2 id="battle-report-title">Разбор боя</h2><ul id="battle-report-facts"></ul><p id="battle-report-advice"></p></section><div id="battle-actions" class="battle-actions"></div><button id="return-to-gym" class="choose-offer" hidden>Вернуться в зал</button><details id="battle-journal"><summary>Журнал боя</summary><ol id="battle-log"></ol></details></div>
-    </section>
-  </body>
+    <dialog id="panel" class="pixel" aria-labelledby="heading"></dialog>
+    <div id="toast" role="status" hidden></div>
+  </main>
+</body>
 </html>
