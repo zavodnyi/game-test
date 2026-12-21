@@ -15,7 +15,7 @@ function random(seed) {
 function fly(p, seed, scenario, seconds) {
   const f = new Flight(p, random(seed)),
     rng = random(seed + 5000)
-  let inverted, drone, paired
+  let inverted, drone, paired, toss
   let block = -1,
     last = 0,
     offset = 0,
@@ -31,6 +31,7 @@ function fly(p, seed, scenario, seconds) {
       inverted = f.course.some((e) => e.inverted && Math.abs(e.at - (n * 5 + 0.52)) < 1e-4)
       drone = encounter('drone', 0.5)
       paired = encounter('ball', 2.12)
+      toss = f.course.find((e) => e.toss && Math.floor(e.at / 5) === n)
       block = n
       offset = (rng() - 0.5) * (scenario === 'learner' ? 0.75 : scenario === 'regular' ? 0.35 : 0)
       miss = rng() < (scenario === 'learner' ? 0.24 : scenario === 'regular' ? 0.09 : 0)
@@ -43,9 +44,12 @@ function fly(p, seed, scenario, seconds) {
       else if (n === 0) down = x < 2.8
       else if (miss) down = x < 3.8
       else if (x >= 4.83) down = true
+      else if (inverted && toss && x < 0.87) down = mid(193)
       else if (inverted) down = x < 0.87 || (x < 2.47 ? mid(158) : x < 3.22)
       else if (x < 0.81 && drone) down = mid(154)
       else if (x < 0.82) down = false
+      else if (toss && toss.at % 5 < 2 && !toss.used && x < 1.6) down = mid(190)
+      else if (toss && toss.at % 5 > 2) down = x < (toss.at % 5) - 0.64
       else if (paired && x > 1.31 && x < 2.38) down = mid(150)
       else down = x < 2.79
     }

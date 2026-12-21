@@ -79,6 +79,72 @@ function obstacleSkin(kind, place, random) {
   }
 }
 
+// Keep throws away from competing nests. Only one guest in a five-second
+// section may throw. Leave a low alternative until the third marathon lap.
+function planThrows(events, round, lap, rng) {
+  if (round && !round.throws) return
+  const first = lap * duration + (round ? 5 : lap ? 0 : 30)
+  const sections = new Map()
+  let portions = 0
+  for (const e of events) {
+    if (e.kind !== 'food' || e.at < first) continue
+    portions++
+    if (e.marked || e.at % 5 > 3) continue
+    const block = Math.floor(e.at / 5)
+    if (!sections.has(block)) sections.set(block, [])
+    sections.get(block).push(e)
+  }
+  const slots = [...sections.values()].filter(
+    (slot) =>
+      slot.length > 1 ||
+      (lap >= 2 &&
+        !events.some(
+          (e) => Math.abs(e.atX - slot[0].atX) < 56 && ['shield', 'feather', 'relic'].includes(e.kind),
+        )),
+  )
+  const count = Math.min(slots.length, round?.throws ?? Math.round((portions * Math.min(3, lap + 1)) / 10))
+  // Sample one slot per interval rather than letting a lucky roll bunch
+  // every throw at the end of a flight.
+  for (let i = 0; i < count; i++) {
+    const from = Math.floor((i * slots.length) / count)
+    const to = Math.floor(((i + 1) * slots.length) / count)
+    const slot = slots[from + Math.floor(rng() * (to - from))]
+    // When the first guest shares the lane with another pickup or hazard,
+    // use the second guest. A lone guest is already clear of that lane.
+    const crowded = events.some(
+      (e) =>
+        Math.abs(e.at - slot[0].at) < 0.63 &&
+        ['relic', 'shield', 'feather', 'coin', 'drone'].includes(e.kind),
+    )
+    // If a ball blocks the dive, animate the high dish, preserving the
+    // low dish after it. Otherwise prefer the less crowded of the two.
+    const food = slot.length === 1 || slot[0].base < 220 || (!crowded && rng() < 0.55) ? slot[0] : slot[1]
+    const speed = 115 + 1.4 * Math.min(duration, food.at)
+    // Keep at least a sprite's width between a flying dish and the next
+    // coin, including on narrow screens. Keep the coin pattern intact.
+    const coin = events.find((e) => e.kind === 'coin' && e.atX > food.atX && e.atX - food.atX < 52)
+    if (coin) {
+      food.at = coin.at - 53 / speed
+      food.atX = distance(food.at)
+    }
+    // The beak reaches a portion before the bird's centre passes its owner.
+    const apex = food.at - 40 / speed
+    food.base = food.y = range(rng, 253, 261)
+    food.toss = { apex, height: range(rng, 61, 76) }
+  }
+}
+
+// The same parabola drives collision detection, the guest and the sprite.
+// The upper part of the arc gives a short, frame-rate independent bonus window.
+const halfArc = 0.62
+const peakWindow = 0.28
+export function tossPhase(e, stage) {
+  return (stage - e.toss.apex) / halfArc
+}
+export const groundDelay = 1.45
+const reboundTime = 0.44
+const reboundSpeed = 246
+
 // Times are measured on the course so portrait and desktop have the same
 // reaction windows. The high nest competes with a theft at the same fork.
 export function route(rng = Math.random, profile = { route: 0, relics: [] }, lap = 0, history = {}, plan) {
@@ -123,12 +189,12 @@ export function route(rng = Math.random, profile = { route: 0, relics: [] }, lap
       const person = draw(guests, cast, rng, history.person)
       history.person = person
       const value = id ?? pick(round && rng() < 0.6 ? round.menu : area.food)
-      // Beachgoers can hold food low, lift it, or toss it in the air.
+      // Stationary food comes at three heights. Throws are assigned once
+      // the hazards and other pickups in this section are known.
       const y = band === 0 ? random(248, 267) : band === 1 ? random(220, 241) : random(183, 212)
       add(t + dt, 'food', y, {
         id: value,
         person,
-        toss: band === 2,
         marked: (isMarked && value === mainDish) || !!round?.order?.some(([id]) => id === value),
       })
     }
@@ -209,6 +275,7 @@ export function route(rng = Math.random, profile = { route: 0, relics: [] }, lap
   if (!lap) add(random(0.38, 0.51), 'coin', random(200, 224))
   // Drawing choices are resolved once per object, never once per frame.
   for (const e of events) if (e.coast !== undefined) e.skin = obstacleSkin(e.kind, e.coast, rng())
+  planThrows(events, round, lap, rng)
   return events.sort((a, b) => a.at - b.at)
 }
 
@@ -289,6 +356,8 @@ export class Flight {
     this.hearts = (this.buffs.includes('bonus') ? 4 : 3) + (this.perk.heart || 0)
     this.time = 0
     this.y = 151
+    this.groundTime = 0
+    this.rebound = 0
     this.v = 0
     this.score = 0
     this.cargo = 0
@@ -316,6 +385,8 @@ export class Flight {
     this.revived = true
     this.hearts = 2
     this.y = 152
+    this.groundTime = 0
+    this.rebound = 0
     this.v = 0
     this.invulnerable = 3
     this.over = false
@@ -355,7 +426,14 @@ export class Flight {
       if (e.kind === 'lantern') e.y = e.base + Math.sin(t * 0.6) * 26
       if (e.kind === 'ball') e.y = 274 - 80 * Math.abs(Math.sin(t * 0.75))
       if (['drone', 'kite', 'balloon'].includes(e.kind)) e.y = e.base + Math.sin(t) * 18
-      if (e.kind === 'food' || e.kind === 'nest') e.y = e.base + Math.sin(t * 1.35) * (e.toss ? 13 : 4)
+      if (e.toss) {
+        const phase = tossPhase(e, this.stage)
+        const lift = Math.max(0, 1 - phase * phase)
+        e.y = e.base - e.toss.height * lift
+      } else if (e.kind === 'food' || e.kind === 'nest') {
+        const sway = e.kind === 'food' && e.base < 220 ? 13 : 4
+        e.y = e.base + Math.sin(t * 1.35) * sway
+      }
     }
   }
   take(e) {
@@ -368,9 +446,11 @@ export class Flight {
       this.count++
       this.caught[e.id] = (this.caught[e.id] || 0) + 1
       if (e.marked) this.marked++
-      const points = foods[e.id][1] * this.streak
+      const base = foods[e.id][1] * this.streak
+      const bonus = e.toss && Math.abs(tossPhase(e, this.stage)) <= peakWindow ? Math.round(base / 4) : 0
+      const points = base + bonus
       this.cargo += points
-      this.events.push({ kind: 'steal', id: e.id, combo: this.streak, points, e })
+      this.events.push({ kind: 'steal', id: e.id, combo: this.streak, points, bonus, e })
     } else if (e.kind === 'relic' || e.kind === 'shield' || e.kind === 'feather') {
       if (e.kind === 'relic') {
         this.find = e.id
@@ -463,11 +543,25 @@ export class Flight {
     }
     // Keep the full dive and climb possible as the course accelerates.
     dt *= this.pace
-    const target = down ? 236 + this.weight * 6 : -198 + this.weight * 13
+    const dive = 236 + this.weight * 6
+    // A held dive eases back in after a skim. Releasing at any time gives
+    // immediate control of the climb, even with a full load.
+    this.rebound = down ? Math.max(0, this.rebound - dt) : 0
+    const target = down
+      ? dive - ((dive + reboundSpeed) * this.rebound) / reboundTime
+      : -198 + this.weight * 13
     const wind = this.zone * 5 * Math.sin(3.4 * this.time)
     this.v += (target + wind - this.v) * (1 - Math.exp(-dt * 11))
     this.y = clamp(this.y + this.v * dt, ceiling, floor)
     if (this.y === floor || this.y === ceiling) this.v = 0
+    // Keep the first two low tutorial pickups clear of the first bounce.
+    this.groundTime = down && this.y === floor && this.stage >= groundDelay ? this.groundTime + dt : 0
+    if (this.groundTime >= groundDelay) {
+      this.groundTime = 0
+      this.rebound = reboundTime
+      this.v = -reboundSpeed
+      this.events.push({ kind: 'bounce' })
+    }
     this.position()
     const reach = 1 + 0.15 * this.levels.beak + (this.perk.reach || 0)
     for (const e of this.visible) {

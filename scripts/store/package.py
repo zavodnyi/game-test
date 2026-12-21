@@ -77,8 +77,8 @@ png('card/cover-800x470.png', (800, 470))
 png('card/cover-no-text-800x470.png', (800, 470))
 scenes = ['reef', 'pirates', 'ice', 'moon', 'sakura']
 for screen, mode, size, frames in [
-    ('desktop', 'wide', (1920, 1080), [81, 26, 81, 10, 56]),
-    ('mobile', 'tall', (1080, 1920), [81, 81, 81, 10, 56]),
+    ('desktop', 'wide', (1920, 1080), [87, 26, 81, 64, 56]),
+    ('mobile', 'tall', (1080, 1920), [87, 81, 81, 59, 56]),
 ]:
     for i, scene in enumerate(scenes):
         png(f'screenshots/{screen}/0{i+1}-{scene}.png', size,

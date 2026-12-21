@@ -24,9 +24,10 @@ if stills:
     work=work/'hd'
     work.mkdir(exist_ok=True)
 # The cut points follow the downbeats of Чайка FM (116 bpm).
-shots=[(0,0,1,.36,148),(8,19,5,4.82,519),(15,101,4,.02,1236),
-       (20,102,6,4.05,987),(9,17,3,-3.12,1)]
-if name=='preview':shots=shots[:2]
+shots=[(0,0,1,.36,148,3.06),(8,19,5,4.82,519),(15,101,4,.02,1236),
+       (20,102,6,4.05,987),(9,17,3,-3.12,3)]
+# Show both the opening bounce and an airborne bonus in the short cut.
+if name=='preview':shots=[shots[0],shots[3]]
 frames=124
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self,*a):
@@ -56,11 +57,13 @@ with ThreadingHTTPServer(('127.0.0.1',0),Quiet) as s,sync_playwright() as pw:
         p.evaluate('startShot',shot)
         for i in range(frames):
             result=p.evaluate('replayFrame',n*frames+i)
-            if i in (38,81) or (n==4 and i==117) or (stills and i in (10,26,56,70,95,108)):
+            if i in (38,81) or (n==4 and i==117) or (stills and i in (10,26,56,70,95,108)) or (check and n in (0,3) and i in (29,42,49,59,64,76,83,87,92)):
                 p.screenshot(path=str(work/(name+f'-{n}-{i}.png')))
             if not check:
                 ff.stdin.write(p.screenshot(type='jpeg',quality=97))
         print(n,result,flush=True)
+        if n==4:
+            assert result[-1]==3, 'Trailer must end with a three-star run'
     if not check:
         ff.stdin.close()
         assert ff.wait()==0

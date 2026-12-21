@@ -1,11 +1,13 @@
 // Test-only Playwright replay. The packaged game is never patched on disk.
 // Render each real simulation frame once, including HUD, particles and sound.
+let openingHold = 0
 const stepRecording = (render) => {
   if (mode !== 'play') throw Error('Replay interrupted: ' + mode)
   const before = run.stage
   flyCourse(
     run,
     (down) => {
+      if (run.stage < openingHold) down = true
       if (down && !isDown) dive()
       if (!down && isDown) release()
       if (render) scene.game.step(window.reelTime * 1000, 1000 / 30)
@@ -16,8 +18,9 @@ const stepRecording = (render) => {
   )
 }
 
-window.startShot = async ([level, skin, trail, offset, seed]) => {
+window.startShot = async ([level, skin, trail, offset, seed, hold = 0]) => {
   if (run) menu()
+  openingHold = hold
   // A local showcase account with previously earned rewards.
   Object.assign(profile, {
     skin,
@@ -60,7 +63,7 @@ window.replayFrame = (i) => {
   window.reelTime = i / 30
   window.scheduleScore?.()
   if (!run.over) stepRecording(true)
-  return [run.area.name, run.time, run.count, run.score, run.hits, mode]
+  return [run.area.name, run.time, run.count, run.score, run.hits, mode, run.victory?.stars]
 }
 window.openMapForStore = () => {
   menu()

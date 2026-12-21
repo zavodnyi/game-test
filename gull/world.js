@@ -1,4 +1,5 @@
 import { FlightArt, loadEngine, loadImage as load } from './resources.js'
+import { groundDelay, tossPhase } from './flight.js'
 import { trailTexture, drawTrail } from './trails.js'
 import { coastSheets } from './data.js'
 import { trails } from './rewards.js'
@@ -261,19 +262,24 @@ export async function makeWorld(callbacks) {
         let texture = 'star',
           n = 9
         if (kind === 'steal') {
-          label('+' + ev.points + (ev.combo > 1 ? '  ×' + ev.combo : ''))
-          this.fx.push({
-            str:
-              e.person >= 4 && Math.random() < 0.75
-                ? guestQuotes[e.person - 4]
-                : speech[Math.floor(rand(0, speech.length))],
-            x: Math.max(x - 37, 48),
-            y: 315,
-            c: '#fff',
-            life: 0.75,
-            max: 0.75,
-            speech: true,
-          })
+          if (ev.bonus) {
+            label('+' + ev.points + '  (+25%)', '#88ffda', this.run.v < -50 ? 78 : 0)
+            n = 4
+          } else {
+            label('+' + ev.points + (ev.combo > 1 ? '  ×' + ev.combo : ''))
+            this.fx.push({
+              str:
+                e.person >= 4 && Math.random() < 0.75
+                  ? guestQuotes[e.person - 4]
+                  : speech[Math.floor(rand(0, speech.length))],
+              x: Math.max(x - 37, 48),
+              y: 315,
+              c: '#fff',
+              life: 0.75,
+              max: 0.75,
+              speech: true,
+            })
+          }
         } else if (kind === 'bank') {
           label('+' + ev.points + ' в гнезде!', '#8fffa7', 86)
           texture = 'coin'
@@ -399,21 +405,28 @@ export async function makeWorld(callbacks) {
         const pulse = Math.sin(anim * 6 + e.at)
         if (e.kind === 'food') {
           const [image, frame] = guestSprite(e.person)
+          // A short crouch, an upward flick and a small hop on a miss.
+          // The guest anticipates the same arc used by the pickup test.
+          const phase = e.toss ? tossPhase(e, run.stage) : -2
+          const dip = phase > -1.5 && phase < -1 ? Math.sin((phase + 1.5) * Math.PI * 2) : 0
+          const flick = phase >= -1 && phase < -0.5 ? Math.sin((phase + 1) * Math.PI * 2) : 0
+          const hop = phase > 1 && phase < 1.5 ? Math.sin((phase - 1) * Math.PI * 2) : 0
+          const lean = dip - flick - hop
           const px = x - 29 * s,
             sz = 66 * s
           this.image(
             image,
             px,
-            311 - sz / 2 + (e.used ? pulse * 3 : Math.sin(anim * 3)),
+            311 - sz / 2 + (e.used ? pulse * 3 : lean * 5 * s + Math.sin(anim * 3)),
             sz * 0.9,
-            sz,
-            frame + (e.used ? 4 : 0),
-            e.used ? pulse * 6 : 0,
+            sz - (e.used ? 0 : dip * 8 * s),
+            frame + (e.used || flick > 0.3 ? 4 : 0),
+            e.used ? pulse * 6 : lean * 10,
           )
           if (e.used) return
           const dim = (e.marked ? 42 : 36) * s
-          if (e.toss || e.base < 245) {
-            // A thrown snack stays visually connected to the guest below it.
+          if (!e.toss && e.base < 245) {
+            // A raised snack stays visually connected to the guest below it.
             const hand = 311 - sz * 0.56
             for (let j = 0; j < 3; j++) {
               const rise = (anim * 0.9 + j / 3) % 1
@@ -438,9 +451,9 @@ export async function makeWorld(callbacks) {
             (dim * fw) / Math.max(fw, fh),
             (dim * fh) / Math.max(fw, fh),
             e.id < 15 ? e.id : e.id - 15,
-            pulse * 7,
+            e.toss && Math.abs(phase) <= 1 ? -Math.sin(phase * Math.PI) * 29 : pulse * 7,
           )
-          for (let j = 0; j < 3; j++) {
+          for (let j = 0; j < (e.toss ? 1 : 3); j++) {
             const a = j * 2.1 + anim * 1.5
             this.image(
               'star',
@@ -449,8 +462,8 @@ export async function makeWorld(callbacks) {
               (7 + pulse * 3) * s,
             )
           }
-          if (!e.marked && e.id === 30) this.text('КУБОК', x, y - 35 * s, 17 * s, '#ffec43')
-          if (!e.marked && e.id === 7) this.text('ПЯН-СЕ', x, y - 35 * s, 17 * s, '#ffec43')
+          if (!e.marked && !e.toss && e.id === 30) this.text('КУБОК', x, y - 35 * s, 17 * s, '#ffec43')
+          if (!e.marked && !e.toss && e.id === 7) this.text('ПЯН-СЕ', x, y - 35 * s, 17 * s, '#ffec43')
         } else if (e.kind === 'nest') {
           this.image('post', x, (y + 311) / 2, 25 * s, 311 - y)
           this.image('food', x, y + 1.6 * pulse, 66 * s, 55 * s, 15)
@@ -580,6 +593,13 @@ export async function makeWorld(callbacks) {
         for (const e of run.visible) if (e.kind !== 'nest') this.entity(e)
         const y = run.y + Math.sin(anim * 5) * 1.6
         drawTrail(this, dt, y)
+        // Two small skids at the boardwalk, with no warning banner or flash.
+        if (run.groundTime > groundDelay - 0.32) {
+          for (let i = 0; i < 2; i++) {
+            const t = (run.groundTime * 5 + i * 0.5) % 1
+            this.image('fleck0', bx - (8 + 29 * t) * s, 303 - 7 * t, 11 * s, 4 * s, undefined, -12, 1 - t)
+          }
+        }
         const flap = Math.floor(anim * (run.v > 80 ? 8 : 16)) % 8
         if (run.invulnerable > 1.6 || !run.invulnerable || Math.floor(anim * 12) % 2) {
           const special = championById(run.skin)

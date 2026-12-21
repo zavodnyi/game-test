@@ -27,6 +27,9 @@ const orders = {
     [25, 3],
   ],
 }
+// Number of optional airborne catches. The order and crown missions keep
+// their low, guaranteed pickups and their original star requirements.
+const throws = { 6: 2, 9: 3, 12: 4, 14: 4, 17: 5, 20: 6 }
 const schedule = [
   // name, coast order, cast, local dishes, blocks, goal, target, signature hazard
   ['Первый налёт', [0], [0, 1, 3, 12], [0, 1, 2, 11], 7, 'banked', 5, 'umbrella'],
@@ -70,6 +73,7 @@ export const rounds = schedule.map(([name, coasts, cast, menu, blocks, key, targ
   target,
   signature,
   order: orders[i + 1],
+  throws: throws[i + 1] ?? 0,
   champion: champions.find((c) => c.round === i + 1),
   pace: 1 + i * 0.014,
   // Select a new background only between groups of obstacles.

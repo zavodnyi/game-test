@@ -100,6 +100,15 @@ export function sound(key, person = 0) {
     tone(pitch * 1.95, pitch * 0.92, 0.2, 0.17, 'triangle', 0.095)
     return
   }
+  if (key === 'intercept') {
+    tone(740, 988, 0, 0.13, 'triangle', 0.105)
+    tone(1480, 1760, 0.07, 0.16, 'sine', 0.075)
+    return
+  }
+  if (key === 'bounce') {
+    tone(245, 590, 0, 0.135, 'sine', 0.068)
+    return
+  }
   if (key === 'squawk') {
     for (let i = 0; i < 2; i++) {
       tone(630, 1460, i * 0.155, 0.07, 'sawtooth', 0.045)

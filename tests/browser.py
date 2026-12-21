@@ -394,6 +394,7 @@ def verify_campaign(p, base):
         for attempt in range(6):
             p.wait_for_selector('#coach')
             assert 'Раунд '+str(level)+' ·' in p.inner_text('#coach')
+            assert ('+25%' in p.inner_text('#coach')) == (level in [6,9,12,14,17,20])
             assert p.locator('#hud .order-list>span').count()==(2 if level in [4,8,11,15,19] else 0)
             before=state()['coins']
             result=p.evaluate('simulateFlight()')
@@ -415,6 +416,15 @@ def verify_campaign(p, base):
             p.wait_for_selector('#coach')
             assert p.evaluate('simulateFlight()')['bonus']==0
             assert len(state()['clears'])==5 and state()['owned'].count(100)==1
+        # Replay new layouts via the ordinary retry button until the whole
+        # three-star goal (including zero collisions) is met in a single flight.
+        for retry in range(24):
+            if state()['clears'][level-1]['stars']==3:
+                break
+            click('start')
+            p.wait_for_selector('#coach')
+            assert not p.evaluate('simulateFlight()').get('bonus')
+        assert state()['clears'][level-1]['stars']==3, level
         if level==10:
             p.set_viewport_size(dict(width=375,height=812))
     assert 'Карта пройдена' in p.inner_text('#heading')
@@ -424,11 +434,13 @@ def verify_campaign(p, base):
     p.reload()
     p.wait_for_function("() => calls.includes('ready')")
     assert state()['career']==career
+    assert sum(entry['stars'] for entry in state()['clears'])==60
     click('levels')
     assert p.locator('.island.cleared').count()==20
     assert 'В разработке' in p.inner_text('.uncharted')
     click('stars')
     assert p.locator('.medal').count()==12
+    p.screenshot(path='dist/sixty-stars.png')
     n=sum(entry['stars'] for entry in state()['clears'])//5
     assert p.locator('.medal.available').count()==n
     before=state()['coins']
@@ -470,7 +482,7 @@ def verify_campaign(p, base):
     assert state()['skin']==101
     assert state()['career']['marathon']>0 and state()['career']['score']==career['score']
     assert not errors, errors
-    print('Passed campaign, orders, 20 victories, hero unlocks, repeat, stars, rewards, save migration and all 12 marathon shores')
+    print('Passed campaign, orders, 20 three-star victories, hero unlocks, repeat, 60 saved stars, rewards, save migration and all 12 marathon shores')
 
 
 

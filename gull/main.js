@@ -280,7 +280,7 @@ async function start() {
   drawHud()
   teach(
     run.round
-      ? `<strong>Раунд ${run.round.id} · ${run.round.name}</strong><span>${missionText(run.round)} и долети до финиша</span>${orderList(run.round)}<small>Зажми, чтобы нырнуть</small>`
+      ? `<strong>Раунд ${run.round.id} · ${run.round.name}</strong><span>${missionText(run.round)} и долети до финиша</span>${orderList(run.round)}<small>${run.round.throws ? 'Поймай на пике броска · +25%' : 'Зажми, чтобы нырнуть'}</small>`
       : `<strong>Зажми — ныряй!</strong><span>Отпусти, чтобы взлететь</span><small>Марафон · ${profile.shuffleSkin ? (championById(run.skin)?.name ?? skins[run.skin][0]) : 'лети, пока есть сердца'}</small>`,
   )
   sound('start')
@@ -321,7 +321,8 @@ function tick(dt) {
   const milestone = recordTime(profile, run.time - started)
   for (const ev of run.events) {
     scene.effect(ev)
-    if (ev.kind === 'steal' && ev.e.marked) sound('target')
+    if (ev.kind === 'steal' && ev.bonus) sound('intercept')
+    else if (ev.kind === 'steal' && ev.e.marked) sound('target')
     else if (ev.kind !== 'end' || !ev.finished) sound(ev.kind)
     switch (ev.kind) {
       case 'coin':
@@ -329,7 +330,7 @@ function tick(dt) {
         break
       case 'steal':
         countTheft(profile, ev.id)
-        if (!ev.e.marked) sound('protest', ev.e.person)
+        if (!ev.e.marked && !ev.bonus) sound('protest', ev.e.person)
         profile.combo = Math.max(profile.combo, ev.combo)
         if (ev.id === 7) profile.bao++
         net.save(profile)
@@ -647,12 +648,17 @@ function help() {
       [
         'wing',
         'Управление',
-        'Зажми экран, кнопку мыши или пробел — чайка нырнёт. Отпусти, чтобы взлететь. Пауза — Esc.',
+        'Зажми экран, кнопку мыши или пробел — чайка нырнёт. Отпусти, чтобы взлететь. Если долго лететь у земли, чайка мягко отскочит вверх. Пауза — Esc.',
       ],
       [
         'bolt',
         'Хватай на лету',
         'Подлетай к еде. За кражи подряд получишь до ×5. Полоски под счётчиком добычи показывают вес. Чем больше еды, тем труднее взлетать.',
+      ],
+      [
+        'star',
+        'Перехват',
+        'Следи за замахом отдыхающего. Отпусти чуть раньше и поймай еду в верхней точке броска. Эта порция даст на 25% больше очков, когда ты донесёшь её до гнезда.',
       ],
       [
         'cup',
