@@ -1,4 +1,6 @@
-import { campaign, roundProgress, missionText, roundSummary, replay } from './campaign.js'
+import { starLink, trophyRoom, personalScore, rankingTabs } from './progression.js'
+import { boards, recordDelivery } from './rating.js'
+import { campaign, orderList, roundProgress, missionText, roundSummary, replay } from './campaign.js'
 import { rounds, frontier, completed, settleRound, goalMet } from './rounds.js'
 import {
   collect,
@@ -15,6 +17,10 @@ import { logo, paintIcons } from './pixels.js'
 import { Flight } from './flight.js'
 import {
   routes,
+  coastSheets,
+  routeNames,
+  starClaims,
+  claimAward,
   boosts,
   upgrades,
   skins,
@@ -92,8 +98,9 @@ const records = (endless = profile.endless) => (endless ? profile.endlessRecords
 const best = (endless = profile.endless) => records(endless)[0]?.score || 0
 const format = (endless) => (endless ? 'Марафон' : 'Раунды')
 const clock = (seconds) => Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
-let endlessBoard = profile.endless
-const submitBests = () => Promise.all([false, true].map((endless) => net.submit(best(endless), endless)))
+let boardName = profile.endless ? 'marathon' : 'score'
+let beforeStars
+const submitBests = () => Promise.all(Object.keys(boards).map((name) => net.submit(profile, name)))
 const pause = () => mode === 'paused' || mode === 'end' || mode === 'home'
 const boardPromise = net.connect(
   () => {
@@ -108,7 +115,7 @@ const boardPromise = net.connect(
 const worldPromise = makeWorld({ paused: pause, tick })
 const refresh = () => {
   $('[data-go="music"]').classList.toggle('muted', !profile.music)
-  $('[data-go="map"]').classList.toggle('gold', profile.route === 1)
+  $('[data-go="map"]').classList.toggle('gold', profile.route !== 0)
   $('#balance').textContent = fmt(profile.coins)
   $('#format').textContent = format(profile.endless)
   $('#best').textContent = fmt(best())
@@ -167,6 +174,8 @@ function drawHud() {
     s.score,
     s.clock,
     s.round && s[s.round.key],
+    s.count,
+    s.route,
     s.coins,
     s.items.length,
   ].join('.')
@@ -181,7 +190,7 @@ function drawHud() {
     <div class="cargo">${icon('wing')}${s.light > 0 ? Math.ceil(s.light) + 'с' : ''}<span>В клюве</span> ${s.cargo} ${s.streak > 1 ? '<b>×' + s.streak + '</b>' : ''}</div>
     <div class="timer ${s.remaining <= 10 ? 'urgent' : ''}">${clock(s.clock)}</div>
   </div>
-  <div class="route"><span>${s.endless ? '№' + (s.lap * 4 + s.zone + 1) + ' · ' + zone.name + ' <small>· ' + zone.weather + '</small>' : '№' + s.round.id + ' · <b class="' + (goalMet(s) ? 'met' : '') + '">' + roundProgress(s) + '</b><small> · ' + zone.name + '</small>'}</span><span class="meter"><em style="width:${s.endless ? 100 * s.zoneProgress : (100 * s.stage) / s.length}%"></em></span>${cash(s.coins)}</div>`
+  <div class="route"><span>${s.endless ? '№' + (s.lap * 4 + s.zone + 1) + ' · ' + zone.name + ' <small>· ' + zone.weather + '</small>' : '№' + s.round.id + ' · <b class="' + (goalMet(s) ? 'met' : '') + '">' + roundProgress(s) + '</b><small> · ' + zone.name + '</small>'}</span>${orderList(s.round, s, true)}<span class="meter"><em style="width:${s.endless ? 100 * s.zoneProgress : (100 * s.stage) / s.length}%"></em></span>${cash(s.coins)}</div>`
   const load = document.createElement('span')
   load.className = 'weight'
   load.title = 'Вес добычи'
@@ -229,10 +238,14 @@ async function start() {
   drawHud()
   teach(
     run.round
-      ? `<strong>Раунд ${run.round.id} · ${run.round.name}</strong><span>${missionText(run.round)} и долети до финиша</span><small>Зажми, чтобы нырнуть</small>`
-      : '<strong>Зажми — ныряй!</strong><span>Отпусти, чтобы взлететь</span><small>Марафон · лети, пока есть сердца</small>',
+      ? `<strong>Раунд ${run.round.id} · ${run.round.name}</strong><span>${missionText(run.round)} и долети до финиша</span>${orderList(run.round)}<small>Зажми, чтобы нырнуть</small>`
+      : `<strong>Зажми — ныряй!</strong><span>Отпусти, чтобы взлететь</span><small>Марафон · ${profile.shuffleSkin ? (championById(run.skin)?.name ?? skins[run.skin][0]) : 'лети, пока есть сердца'}</small>`,
   )
   sound('start')
+}
+function release() {
+  if (isDown && mode === 'play') sound('wings')
+  isDown = false
 }
 function dive() {
   if (sdkPaused || hidden || panel.open) return
@@ -243,13 +256,16 @@ function dive() {
   }
   if (mode === 'ready') {
     profile.boosts = []
-    if (!run.route) profile.places = Math.max(run.zone + 1, profile.places)
+    if (!run.route && run.zone <= 2) profile.places = Math.max(run.zone + 1, profile.places)
     store()
     mode = 'play'
     coach.hidden = true
     net.playing(true)
   }
-  if (mode === 'play') isDown = true
+  if (mode === 'play') {
+    if (!isDown) sound('dive')
+    isDown = true
+  }
 }
 function tick(dt) {
   if (mode !== 'play') return
@@ -263,13 +279,15 @@ function tick(dt) {
   const milestone = recordTime(profile, run.time - started)
   for (const ev of run.events) {
     scene.effect(ev)
-    sound(ev.kind)
+    if (ev.kind === 'steal' && ev.e.marked) sound('target')
+    else if (ev.kind !== 'end' || !ev.finished) sound(ev.kind)
     switch (ev.kind) {
       case 'coin':
         run.coins += grantGold(profile, 1) - 1
         break
       case 'steal':
         countTheft(profile, ev.id)
+        if (!ev.e.marked) sound('protest', ev.e.person)
         profile.combo = Math.max(profile.combo, ev.combo)
         if (ev.id === 7) profile.bao++
         net.save(profile)
@@ -282,6 +300,7 @@ function tick(dt) {
         break
       case 'bank':
         profile.bank++
+        recordDelivery(profile, run.endless, ev.points)
         profile.hauls = Math.max(profile.hauls, ev.n)
         run.coins += grantGold(profile, ev.coins) - ev.coins
         if (run.deliveryBonus && profile.bank <= 3)
@@ -299,27 +318,24 @@ function tick(dt) {
             : relicName(ev.e.id) + (coins ? ' · +' + coins + ' монет' : ' · В альбом!'),
           1700,
         )
-        sound('buy')
         store()
         break
       }
       case 'feather':
         teach('Лёгкий груз · 9 секунд', 1200)
-        sound('buy')
         break
       case 'shield':
         teach('Спасательный круг!', 1100)
-        sound('buy')
         break
       case 'lap':
         profile.finish++
-        if (ev.route) profile.tourFinish++
+        if (ev.route === 1) profile.tourFinish++
         if (!run.hits) profile.perfect++
         store()
         break
       case 'zone':
         setAudio()
-        if (!run.route) profile.places = Math.max(profile.places, run.zone + 1)
+        if (!run.route && run.zone <= 2) profile.places = Math.max(profile.places, run.zone + 1)
         teach(
           run.area.name + ' · ' + (run.lap && run.zone === 0 ? 'Круг ' + (run.lap + 1) : run.area.weather),
           1300,
@@ -330,9 +346,15 @@ function tick(dt) {
         break
     }
   }
+  if (run.round && !run.celebrated && goalMet(run) && !run.over) {
+    run.celebrated = true
+    sound('mission')
+    teach('Цель выполнена! Долети до финиша', 1500)
+  }
   if (milestone) {
     store()
     if (!run.over) teach(milestone, 2200)
+    net.submit(profile, 'style')
   }
   run.events.length = 0
   drawHud()
@@ -373,7 +395,7 @@ function end(finished) {
   }
   checkpoint()
   store()
-  if (newBest) net.submit(run.score, run.endless)
+  submitBests()
   open('result')
 }
 function interrupt(manual = false) {
@@ -470,8 +492,10 @@ function treats() {
     status = (i) => (done(i) ? 2 : unlocked(profile, i) ? 0 : 1)
   return (
     t +
+    starLink(profile) +
     awards
       .map((a, i) => i)
+      .filter((i) => awards[i][0] !== 'stars')
       .sort((a, b) => status(a) - status(b))
       .map((i) => {
         const [key, title, desc, n, cost, pic] = awards[i]
@@ -507,25 +531,28 @@ function modeButtons(endless, cmd) {
   )
 }
 function scores() {
+  const endlessBoard = boardName === 'marathon'
   const list = records(endlessBoard)
   let html =
-    modeButtons(endlessBoard, 'ranking') +
+    rankingTabs(boardName, button) +
     tabs([
-      ['local', 'Мои вылеты'],
+      ['local', boardName === 'total' || boardName === 'style' ? 'Мой счёт' : 'Мои вылеты'],
       ['world', 'Мир'],
     ])
+  html += personalScore(profile, boardName, section === 'world', listing)
   if (section === 'world') {
     if (!net.online())
       return (
         html +
         '<p class="empty">Мировой рейтинг доступен в Яндекс Играх. Здесь сохраняются твои лучшие вылеты на этом устройстве.</p>'
       )
-    loadLeaders()
+    loadLeaders(boardName)
     return (
       html +
       `<div id="leaders">Загружаем рейтинг…</div>${net.authorized() ? '' : button('login', 'Войти через Яндекс', 'gold wide')}`
     )
   }
+  if (boardName === 'total' || boardName === 'style') return html
   if (!list.length)
     return (
       html +
@@ -547,11 +574,11 @@ function scores() {
       .join('')
   )
 }
-async function loadLeaders() {
+async function loadLeaders(board) {
+  await Promise.resolve()
+  const list = $('#leaders')
   try {
-    const board = endlessBoard
-    await Promise.resolve()
-    const list = $('#leaders')
+    await net.submit(profile, board)
     const rows = await net.ranking(board)
     if (!list || !list.isConnected) return
     list.replaceChildren()
@@ -559,13 +586,14 @@ async function loadLeaders() {
     for (const entry of rows) {
       const row = document.createElement('article')
       row.innerHTML = `<b></b><h3></h3><span class="points"></span>`
+      row.classList.toggle('me', entry.me)
       row.children[0].textContent = entry.rank
       row.children[1].textContent = entry.me ? 'Ты' : entry.name
       row.children[2].textContent = fmt(entry.score)
       list.append(row)
     }
   } catch {
-    if ($('#leaders')) $('#leaders').textContent = 'Не удалось загрузить рейтинг. Попробуй позже.'
+    if (list?.isConnected) list.textContent = 'Не удалось загрузить рейтинг. Попробуй позже.'
   }
 }
 function help() {
@@ -596,6 +624,16 @@ function help() {
         'relic11',
         'Наполняй альбом',
         'Ищи в воздухе сияющие редкости. Они сразу попадают в коллекцию. За повтор получишь от 25 монет. За каждый полный набор — ещё 5% ко всему золоту. Статистика краж за всё время — в альбоме.',
+      ],
+      [
+        'crown',
+        'Заказы и звёзды',
+        'Бери блюда с короной. В заказе нужны оба вида, счётчики видны в полёте. Каждые 5 звёзд дают сундук. На 20, 40 и 60 звёздах откроются новые следы.',
+      ],
+      [
+        'shirt',
+        'Рейтинг',
+        'Вкладка «Всего» показывает очки за все доставки в обоих режимах. «Стиль» растёт за открытые облики, героев и следы. Посмотри расчёт во вкладке «Мой счёт».',
       ],
       ['shield', 'Подбирай бонусы', 'Круг защитит от удара, а перо уберёт вес добычи на 9 секунд.'],
       [
@@ -689,20 +727,26 @@ function map() {
   return (
     modeButtons(profile.endless, 'mode') +
     '<p class="note">' +
-    'Лети, пока есть сердца. Маршруты чередуются, скорость растёт. Выбери первый.' +
+    'Выбери первый берег. За три круга увидишь все 12 локаций в случайном порядке.' +
     '</p>' +
     routes
       .map((r, i) =>
         button(
           'route:' + i,
-          `<span class="landscapes">${r.map((zone, j) => `<i style="background-image:var(--${i ? 'tour' : 'coasts'}-sheet);background-position:50% ${(j * 100) / 3}%"></i>`).join('')}</span>
-    <strong>${i ? 'Экспедиция' : 'Классика'} ${i === profile.route ? '· Выбран' : ''}</strong>
-    <small>${r.map((z) => z.name).join(' · ')}</small>`,
+          `<span class="landscapes" style="background-image:var(--${coastSheets[i]}-sheet)"></span>
+           <strong>${r[0].name}</strong><small>${routeNames[i]}${i === profile.route ? ' · Старт' : ''}</small>`,
           'map-option ' + (i === profile.route ? 'gold' : ''),
+          'aria-pressed="' + (i === profile.route) + '"',
         ),
       )
       .join('') +
-    button('start', 'Играть', 'wide')
+    button(
+      'shuffleSkin',
+      icon('shirt') + 'Случайный скин · ' + (profile.shuffleSkin ? 'Вкл' : 'Выкл'),
+      'shuffle-skin ' + (profile.shuffleSkin ? 'reward' : ''),
+      'aria-pressed="' + profile.shuffleSkin + '"',
+    ) +
+    button('start', 'Играть', 'wide gold')
   )
 }
 function hourLink() {
@@ -734,7 +778,7 @@ function results() {
 function pausePanel() {
   return `<div class="paused">
     <p>${format(run.endless)} · ${run.area.name} · ${clock(run.clock)}</p>
-    ${run.round ? '<p>' + missionText(run.round) + ' · ' + roundProgress(run) + '</p>' : ''}
+    ${run.round ? '<p>' + missionText(run.round) + ' · ' + roundProgress(run) + orderList(run.round, run) + '</p>' : ''}
     ${button('resume', 'Продолжить', 'gold wide')}
     ${button('sound', icon(profile.sound ? 'sound' : 'mute') + 'Эффекты', 'wide', 'aria-label="Звук"')}
     ${button('music', icon('music') + 'Музыка', 'wide')}
@@ -749,6 +793,7 @@ const headings = {
   skins: 'Скины',
   board: 'Рейтинг',
   awards: 'Достижения',
+  stars: 'Призы за звёзды',
   help: 'Как играть',
   pause: 'Пауза',
 }
@@ -759,6 +804,7 @@ const renderers = {
   shop,
   skins: wardrobe,
   awards: treats,
+  stars: () => trophyRoom(profile, { cash, button }),
   board: scores,
   help,
   pause: pausePanel,
@@ -790,7 +836,7 @@ function open(page, tab = '', keep = false) {
           ? 'Цель не достигнута'
           : 'Итоги вылета')
   $('#toast').hidden = true
-  panel.innerHTML = `<header><h2 id="heading">${title}</h2>${showMap ? '<span class="star-total"><span class="star-row"><i class="lit"></i></span> ' + progress(profile, 'stars') + '/' + rounds.length * 3 + '</span>' : ''}${['shop', 'skins', 'awards'].includes(sheet) ? cash(profile.coins) : ''}
+  panel.innerHTML = `<header><h2 id="heading">${title}</h2>${showMap ? starLink(profile, true) : ''}${['shop', 'skins', 'awards', 'stars'].includes(sheet) ? cash(profile.coins) : ''}
     ${button('close', icon('close'), 'square', 'aria-label="Закрыть"')}</header>
     <div class="contents">${renderers[page]()}</div><div id="notice" hidden></div>`
   paintIcons(panel)
@@ -803,6 +849,12 @@ function open(page, tab = '', keep = false) {
 }
 function close() {
   if (watching) return
+  if (sheet === 'stars' && beforeStars) {
+    const from = beforeStars
+    beforeStars = null
+    open(from.sheet, from.section)
+    return
+  }
   if (mode === 'paused' && sheet === 'music') {
     open('pause')
     return
@@ -852,13 +904,26 @@ async function action(go, el) {
       store()
       open('map')
       break
+    case 'stars':
+      beforeStars = { sheet, section }
+      open('stars')
+      break
+    case 'rating':
+      boardName = arg
+      open('board', 'local')
+      break
     case 'board':
-      endlessBoard = profile.endless
+      boardName = profile.endless ? 'marathon' : 'score'
       open('board')
       break
     case 'ranking':
-      endlessBoard = arg === '1'
+      boardName = arg === '1' ? 'marathon' : arg === '0' ? 'score' : arg
       open('board', section)
+      break
+    case 'shuffleSkin':
+      profile.shuffleSkin = !profile.shuffleSkin
+      store()
+      open('map', '', true)
       break
     case 'route':
       profile.route = +arg
@@ -932,30 +997,35 @@ async function action(go, el) {
         notify('Вход отменён')
       }
       break
-    case 'claim':
-      if (unlocked(profile, +arg) && !profile.claimed.includes(+arg)) {
-        profile.claimed.push(+arg)
-        const reward = grantGold(profile, awards[arg][4])
+    case 'claimStars':
+    case 'claim': {
+      const ids = cmd === 'claimStars' ? starClaims(profile).map((a) => a.id) : [+arg]
+      const reward = ids.reduce((sum, id) => sum + claimAward(profile, id), 0)
+      if (reward) {
         store()
         open(sheet, section, true)
-        sound('buy')
+        sound(sheet === 'stars' ? 'treasure' : 'buy')
         notify('+' + reward + ' монет')
       }
       break
+    }
     case 'journey':
       open('skins', giftReady(profile) ? 'heroes' : 'trails')
       break
+    case 'starTrail':
     case 'trail':
       if (canEquip(profile, +arg)) {
         profile.trail = +arg
         store()
-        open('skins', 'trails', true)
+        if (cmd === 'starTrail') open('stars', '', true)
+        else open('skins', 'trails', true)
         sound('buy')
       }
       break
     case 'gift':
       if (acceptGift(profile, +arg)) {
         store()
+        net.submit(profile, 'style')
         open('skins', section, true)
         sound('win')
         notify('Твой новый герой · ' + skins[arg][0])
@@ -965,6 +1035,7 @@ async function action(go, el) {
     case 'buy':
       if (buy(profile, cmd === 'skin' ? +arg : arg)) {
         store()
+        if (cmd === 'skin') net.submit(profile, 'style')
         sound('buy')
         open(sheet, section, true)
         notify(
@@ -1002,7 +1073,7 @@ flight.addEventListener('pointerdown', (e) => {
 })
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
   flight.addEventListener(type, (e) => {
-    if (e.isPrimary) isDown = false
+    if (e.isPrimary) release()
   })
 window.addEventListener('keydown', (e) => {
   if (panel.open) return
@@ -1022,7 +1093,7 @@ window.addEventListener('keydown', (e) => {
   else dive()
 })
 window.addEventListener('keyup', (e) => {
-  if (e.code === 'Space') isDown = false
+  if (e.code === 'Space') release()
 })
 document.addEventListener('visibilitychange', () => {
   hidden = document.hidden

@@ -1,3 +1,4 @@
+import { styleScore, careerScore } from './rating.js'
 import { champions } from './collections.js'
 import { trails, perk, canEquip, giftReady, canGift, bonusPercent } from './rewards.js'
 import { trailTexture } from './trails.js'
@@ -21,7 +22,7 @@ export function stats(p) {
     .map(([name, value], i) => ({ name, value, i, count: p.stolen[i] || 0 }))
     .sort((a, b) => b.count - a.count)
   const legacy = p.total - p.stolen.reduce((n, count) => n + (count || 0), 0)
-  return `<div class="stat"><span>Всего краж<b>${p.total}</b></span><span>Видов еды<b>${p.album.length}/${foods.length}</b></span><span>Доставок<b>${p.bank}</b></span></div>
+  return `<div class="career-links"><button class="pixel" data-go="rating:total"><i data-icon="cup"></i> Всего очков · ${careerScore(p).toLocaleString('ru-RU')}</button><button class="pixel" data-go="rating:style"><i data-icon="shirt"></i> Стиль · ${styleScore(p)}</button></div><div class="stat"><span>Всего краж<b>${p.total}</b></span><span>Видов еды<b>${p.album.length}/${foods.length}</b></span><span>Доставок<b>${p.bank}</b></span></div>
     ${legacy > 0 ? '<p class="note">Включены кражи без разбивки из первой версии (' + legacy + '). Ниже — точные счётчики с обновления.</p>' : ''}
     ${ranked[0].count ? '<p class="note">Чаще всего в клюве · ' + ranked[0].name + ' × ' + ranked[0].count + '</p>' : ''}
     <div class="album dishes">${ranked
@@ -63,6 +64,11 @@ export function wardrobe(p, section, { button, cash, tabs }) {
     ['heroes', 'Суперскины'],
     ['trails', 'Следы'],
   ])
+  html += button(
+    'rating:style',
+    '<i data-icon="shirt"></i> Очки стиля · ' + styleScore(p) + ' ›',
+    'style-link',
+  )
   if (section === 'trails') return html + firstHour(p, button)
   if (giftReady(p))
     html += '<p class="note gifttext">Час в небе! Выбери один базовый суперскин с пометкой «В подарок».</p>'
@@ -153,7 +159,12 @@ export function firstHour(p, button) {
     <div class="hourbar"><span style="width:${Math.min(100, secs / 36)}%"></span></div>
     <p class="note">Летай в любом режиме. Открытые следы подходят всем героям.</p></div>` +
     trails
-      .map(([name, minutes], id) => {
+      .map(([name, minutes, stars], id) => {
+        const condition = stars
+          ? 'За ' + stars + ' звёзд'
+          : minutes
+            ? 'За ' + minutes + ' мин полёта'
+            : 'Эффект персонажа'
         const selected = p.trail === id
         const action = canEquip(p, id)
           ? button(
@@ -162,8 +173,8 @@ export function firstHour(p, button) {
               selected ? 'done' : 'gold',
               selected ? 'disabled' : '',
             )
-          : '<span class="count">' + minutes + ' мин</span>'
-        return `<article>${preview(id)}<div><h3>${name}</h3><p>${minutes ? 'За ' + minutes + ' мин полёта' : 'Эффект персонажа'}</p></div>${action}</article>`
+          : '<span class="count">' + (stars ? stars + ' ★' : minutes + ' мин') + '</span>'
+        return `<article>${preview(id)}<div><h3>${name}</h3><p>${condition}</p></div>${action}</article>`
       })
       .join('') +
     `<article><i data-icon="relic11"></i><div><h3>Герой на выбор</h3><p>За 60 минут · базовый облик</p></div>${p.gift !== null ? '<i data-icon="check"></i>' : giftReady(p) ? button('tab:heroes', 'Забрать', 'gold') : '<span class="count">60 мин</span>'}</article>`

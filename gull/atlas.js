@@ -6,6 +6,8 @@ function grid(xs, ys = xs) {
 export const art = {
   champs: [32, 406, 841].flatMap((y, i) => [0, 418, 836].map((x) => [x, y, 418, [346, 386, 360][i]])),
   icons: grid([1, 316, 621, 936, 1253], [0, 326, 618, 927, 1253]),
+  holiday: grid([0, 256, 512, 768, 1024], [0, 256, 512, 768, 1024, 1280, 1536]),
+  hazards: grid([0, 315, 630, 935, 1254], [0, 330, 640, 910, 1254]),
   guests: grid([0, 317, 620, 930, 1254], [0, 319, 630, 944, 1254]),
   heroes: [
     [0, 32, 325, 249],
@@ -54,7 +56,16 @@ export function setupSheets() {
       window.inlineSprites[key] = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }))
     }
   }
-  for (const key of [...Object.keys(art), 'food', 'coasts', 'tour', 'sprites', 'map']) {
+  for (const key of [
+    ...Object.keys(art),
+    'food',
+    'coasts',
+    'tour',
+    'sprites',
+    'map',
+    'horizons',
+    'islands',
+  ]) {
     document.documentElement.style.setProperty(
       '--' + key + '-sheet',
       'url("' + new URL(src(key), document.baseURI).href + '")',
@@ -63,5 +74,13 @@ export function setupSheets() {
 }
 export function tile(key, idx, frame = art[key][idx]) {
   const [x, y, w, h] = frame
-  return `background-image:var(--${key}-sheet);background-size:${125400 / w}% ${125400 / h}%;background-position:${(x * 100) / (1254 - w)}% ${(y * 100) / (1254 - h)}%`
+  const [width, height] = key === 'holiday' ? [1024, 1536] : [1254, 1254]
+  return `background-image:var(--${key}-sheet);background-size:${(width * 100) / w}% ${(height * 100) / h}%;background-position:${(x * 100) / (width - w)}% ${(y * 100) / (height - h)}%`
+}
+
+// Resting and surprised poses occupy alternate rows of four.
+export function guestSprite(id) {
+  if (id < 4) return ['sprites', id]
+  const local = id < 12 ? id - 4 : id - 12
+  return [id < 12 ? 'guests' : 'holiday', Math.floor(local / 4) * 8 + (local % 4)]
 }

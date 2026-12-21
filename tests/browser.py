@@ -19,6 +19,12 @@ const log = window.calls = []
 window.videos=0
 const scores={}
 window.notes=0
+window.bursts=0
+const startNoise=AudioBufferSourceNode.prototype.start
+AudioBufferSourceNode.prototype.start=function(...args){
+  window.bursts++
+  return startNoise.apply(this,args)
+}
 const start=OscillatorNode.prototype.start
 OscillatorNode.prototype.start=function(...args){
   window.notes++
@@ -98,6 +104,7 @@ def verify(p, base):
     p.wait_for_selector('#coach')
     assert state()['guideDone'] and state()['endless']
     assert p.inner_text('.timer')=='0:00'
+    bursts=p.evaluate('bursts')
     p.keyboard.down('Space')
     p.wait_for_function("() => document.querySelector('.cargo').innerText.includes('95')")
     p.keyboard.up('Space')
@@ -108,7 +115,11 @@ def verify(p, base):
     click('resume')
     click('pause')
     click('end')
+    p.wait_for_function("() => scores.total===95")
     assert ['marathon', 95] in p.evaluate('calls')
+    assert ['total', 95] in p.evaluate('calls')
+    assert state()['career']==dict(score=0,marathon=95,legacy=False)
+    assert p.evaluate('bursts')>=bursts+3
     print('sdk',p.evaluate('calls'))
     assert p.evaluate("calls.filter(v=>typeof v==='string')") == ['ready','start','stop','start','stop']
     assert p.evaluate('videos') == 0
@@ -155,7 +166,17 @@ def verify(p, base):
     click('board')
     p.wait_for_selector('#leaders article')
     assert '95' in p.inner_text('#leaders')
+    click('ranking:total')
+    p.wait_for_selector('#leaders article.me')
+    assert '95' in p.inner_text('#leaders') and 'Ты' in p.inner_text('#leaders')
+    click('ranking:style')
+    p.wait_for_selector('#leaders article.me')
+    assert 'Стиль' in p.inner_text('.rating-value')
     click('tab:local')
+    assert 'Облики чаек' in p.inner_text('.contents')
+    click('ranking:total')
+    assert '95' in p.inner_text('.rating-value')
+    click('ranking:1')
     assert '95' in p.inner_text('#panel')
     click('ranking:0')
     assert '95' not in p.inner_text('#panel')
@@ -216,6 +237,8 @@ def verify(p, base):
     assert '+1 сердце' in p.inner_text('.wardrobe')
     click('skin:41')
     assert state()['skin']==41 and state()['coins']==5660
+    p.wait_for_function("() => scores.style===110")
+    assert ['style',110] in p.evaluate('calls')
     click('tab:trails')
     click('trail:2')
     assert state()['trail']==2 and state()['gift'] is None
@@ -252,7 +275,10 @@ def verify(p, base):
     p.wait_for_function("() => document.querySelector('.score').innerText.includes('95')")
     click('pause')
     click('end')
+    p.wait_for_function("() => scores.total===190")
     assert ['score',95] in p.evaluate('calls')
+    assert ['total',190] in p.evaluate('calls')
+    assert state()['career']==dict(score=95,marathon=95,legacy=False)
     assert state()['records'][0]['score']==95 and state()['endlessRecords'][0]['score']==95
     assert state()['airTime']>=3600
     before=state()['coins']
@@ -273,6 +299,12 @@ def verify(p, base):
     click('mode:1')
     click('route:1')
     assert state()['route']==1
+    click('route:2')
+    assert state()['route']==2
+    click('shuffleSkin')
+    assert state()['shuffleSkin']
+    click('shuffleSkin')
+    assert not state()['shuffleSkin']
     click('route:0')
     print('Passed round preview, round score, super skin purchase and persistent counters')
     # Only the single packed HTML response is allowed.
@@ -316,6 +348,11 @@ def verify_campaign(p, base):
       flyCourse(run, down => { isDown = down; tick(1/90) })
       return {collected: run.airCoins, coins: run.coins, bonus: run.victory?.bonus}
     }
+    window.simulateTo = stage => {
+      if (mode === 'ready') dive()
+      flyCourse(run,down=>{isDown=down;tick(1/90)},stage)
+      return {coast:run.area.name, skin:run.skin, lap:run.lap, hearts:run.hearts}
+    }
     """
     def drive(route):
         response = route.fetch()
@@ -333,6 +370,7 @@ def verify_campaign(p, base):
     click('board')
     click('tab:local')
     assert 'Спринт' in p.inner_text('.contents') and '777' in p.inner_text('.contents')
+    assert state()['career']==dict(score=777,marathon=0,legacy=True)
     click('close')
     click('levels')
     click('playRound:1')
@@ -344,6 +382,7 @@ def verify_campaign(p, base):
         for attempt in range(6):
             p.wait_for_selector('#coach')
             assert 'Раунд '+str(level)+' ·' in p.inner_text('#coach')
+            assert p.locator('#hud .order-list>span').count()==(2 if level in [4,8,11,15,19] else 0)
             before=state()['coins']
             result=p.evaluate('simulateFlight()')
             assert state()['coins']==before+result['coins']
@@ -368,22 +407,58 @@ def verify_campaign(p, base):
             p.set_viewport_size(dict(width=375,height=812))
     assert 'Карта пройдена' in p.inner_text('#heading')
     assert not p.locator('[data-go="playRound:21"]').count()
+    career=state()['career']
+    assert career['score']>777 and career['marathon']==0
     p.reload()
     p.wait_for_function("() => calls.includes('ready')")
+    assert state()['career']==career
     click('levels')
     assert p.locator('.island.cleared').count()==20
     assert 'В разработке' in p.inner_text('.uncharted')
+    click('stars')
+    assert p.locator('.medal').count()==12
+    n=sum(entry['stars'] for entry in state()['clears'])//5
+    assert p.locator('.medal.available').count()==n
+    before=state()['coins']
+    click('claim:29')
+    assert state()['coins']==before+20
+    click('claimStars')
+    assert state()['coins']==before+sum([20,30,40,50,60,70,80,100,125,150,200,500][:n])
+    assert not p.locator('.medal.available').count()
+    assert not p.locator('[data-go="claimStars"]').count()
+    click('starTrail:4')
+    assert state()['trail']==4
+    click('close')
+    assert p.locator('.island.cleared').count()==20
     click('close')
     click('skins')
     assert p.locator('.champions button').count()==3
     click('skin:101')
     assert state()['skin']==101
     click('close')
+    click('map')
+    click('mode:1')
+    click('route:2')
+    click('shuffleSkin')
     click('start')
     p.wait_for_selector('#coach')
     assert state()['endless'] and p.inner_text('.timer')=='0:00'
+    coasts=set()
+    outfits=set()
+    for zone in range(12):
+        flight=p.evaluate('simulateTo',zone*20+2)
+        assert flight['hearts']>0
+        assert flight['lap']==zone//4
+        coasts.add(flight['coast'])
+        outfits.add(flight['skin'])
+        assert flight['coast'] in p.inner_text('#hud')
+        p.wait_for_timeout(40)
+    assert len(coasts)==12 and 'Лунная станция' in coasts
+    assert len(outfits)==1 and outfits.issubset(state()['owned'])
+    assert state()['skin']==101
+    assert state()['career']['marathon']>0 and state()['career']['score']==career['score']
     assert not errors, errors
-    print('Passed campaign, 20 victories, hero unlocks, repeat, save migration, reload and return to marathon')
+    print('Passed campaign, orders, 20 victories, hero unlocks, repeat, stars, rewards, save migration and all 12 marathon shores')
 
 
 

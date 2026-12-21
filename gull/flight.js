@@ -37,20 +37,60 @@ function draw(bag, values, rng, last) {
   if (bag[index] === last) index = (index + 1) % bag.length
   return bag.splice(index, 1)[0]
 }
-const allGuests = Array.from({ length: 12 }, (_, i) => i)
+const allGuests = Array.from({ length: 24 }, (_, i) => i)
 const pathIds = paths.map((_, i) => i)
 const range = (rng, low, high) => low + rng() * (high - low)
 const areaAt = (round, t) => round.coasts[round.breaks.findLastIndex((start) => t >= start)]
 
+// Each circuit visits all regions. Rotating a shuffled plan twice before
+// the next shuffle covers all twelve shores without repeating a single one.
+function mixShores(start, rng) {
+  const pool = routes.map((_, i) => i)
+  const plan = [start]
+  while (pool.length) plan.push(pool.splice(Math.floor(rng() * pool.length), 1)[0])
+  return plan
+}
+function obstacleSkin(kind, place, random) {
+  switch (kind) {
+    case 'umbrella':
+      return random < 0.25 ? undefined : place === 0 || place === 5 ? 0 : 1
+    case 'palm':
+      return random < 0.5 ? undefined : 3
+    case 'snowman':
+      return 2
+    case 'glider':
+      return place === 8 ? 4 : place === 9 ? 11 : 10
+    case 'puffer':
+      return 5
+    case 'ball':
+      return place === 3 || place === 10 ? 7 : place === 6 || place === 11 ? 6 : undefined
+    case 'saucer':
+      return 8
+    case 'drone':
+      return place === 11 ? 8 : place === 9 ? 11 : random < 0.34 ? undefined : random < 0.72 ? 9 : 10
+    case 'mine':
+      return 12
+    case 'buoy':
+      return place === 4 || place === 9 ? 13 : undefined
+    case 'kite':
+      return random < 0.5 ? 14 : undefined
+    case 'balloon':
+      return random < 0.5 ? 15 : undefined
+  }
+}
+
 // Times are measured on the course so portrait and desktop have the same
 // reaction windows. The high nest competes with a theft at the same fork.
-export function route(rng = Math.random, profile = { route: 0, relics: [] }, lap = 0, history = {}) {
+export function route(rng = Math.random, profile = { route: 0, relics: [] }, lap = 0, history = {}, plan) {
   const events = [],
     round = roundFor(profile)
   const blocks = round?.blocks ?? 16
   const offset = lap * duration
+  const firstItem = round?.order ? Math.floor(rng() * 2) : 0
+  let coast
   const add = (at, kind, y, info = {}) => {
     const event = { at: at + offset, kind, y, base: y, atX: distance(at + offset), ...info }
+    if (hazardBox(event)) event.coast = coast
     events.push(event)
     return event
   }
@@ -67,7 +107,8 @@ export function route(rng = Math.random, profile = { route: 0, relics: [] }, lap
   const relicBlock = rng() < (0.58 * blocks) / 16 ? pick(freeBlocks) : -1
   for (let i = 0; i < blocks; i++) {
     const t = i * 5
-    const location = round ? areaAt(round, t) : profile.route * 4 + (i >> 2)
+    const location = round ? areaAt(round, t) : (plan?.[i >> 2] ?? profile.route) * 4 + (i >> 2)
+    coast = location
     const area = routes[Math.floor(location / 4)][location % 4]
     const tier = round ? Math.min(3, Math.floor((i / blocks) * 2.25 + (round.id - 1) * 0.072)) : i >> 2
     const opening = i === 0 && !lap
@@ -75,7 +116,10 @@ export function route(rng = Math.random, profile = { route: 0, relics: [] }, lap
     if (inverted) nextInverted += pick([2, 3, 4])
     const isMarked = round?.key === 'marked'
     const mainDish = round?.menu[0]
-    const food = (dt, band, id, marked = false) => {
+    // Alternate the two required foods at the first low pickup in each
+    // sector, with spares. Their availability never depends on a drop roll.
+    const required = round?.order?.[(firstItem + i) % 2][0]
+    const food = (dt, band, id) => {
       const person = draw(guests, cast, rng, history.person)
       history.person = person
       const value = id ?? pick(round && rng() < 0.6 ? round.menu : area.food)
@@ -85,7 +129,7 @@ export function route(rng = Math.random, profile = { route: 0, relics: [] }, lap
         id: value,
         person,
         toss: band === 2,
-        marked: marked || (isMarked && value === mainDish),
+        marked: (isMarked && value === mainDish) || !!round?.order?.some(([id]) => id === value),
       })
     }
     const hazard = (choices) =>
@@ -103,12 +147,16 @@ export function route(rng = Math.random, profile = { route: 0, relics: [] }, lap
       rng() < (round?.id / 40 || Math.min(0.85, 0.25 + 0.12 * lap))
     if (opening) {
       const first = !round && !profile.total
-      food(random(0.91, 1.08), 0, first ? (profile.route ? 15 : 0) : isMarked ? mainDish : round?.menu[0])
+      food(random(0.91, 1.08), 0, first ? (location === 4 ? 15 : 0) : (required ?? round?.menu[0]))
       add(1.65, 'balloon', random(90, 104))
-      food(random(2.22, 2.44), 0, first ? (profile.route ? 19 : 1) : round?.menu[1])
+      food(
+        random(2.22, 2.44),
+        0,
+        first ? (location === 4 ? 19 : 1) : (round?.order?.[1 - firstItem][0] ?? round?.menu[1]),
+      )
     } else if (inverted) {
       top(0.52).inverted = true
-      food(random(0.78, 0.97), 0, isMarked ? mainDish : undefined)
+      food(random(0.78, 0.97), 0, isMarked ? mainDish : required)
       bottom(2.1)
       top(random(3.13, 3.27))
       if (tier >= 2) add(t + 2.1, 'wire', 92)
@@ -117,14 +165,14 @@ export function route(rng = Math.random, profile = { route: 0, relics: [] }, lap
       const markedFirst = isMarked && (!paired || i % 2 === 0)
       food(
         random(1.5, 1.7),
-        paired ? 2 : middle || markedFirst ? 0 : pick([0, 0, 1]),
-        markedFirst ? mainDish : undefined,
+        paired ? 2 : middle || markedFirst || required != null ? 0 : pick([0, 0, 1]),
+        markedFirst ? mainDish : paired ? undefined : required,
       )
       top(2.06)
       food(
         random(2.67, 2.87),
         !markedFirst || middle ? 0 : pick([0, 1, 2]),
-        isMarked && !markedFirst ? mainDish : undefined,
+        isMarked && !markedFirst ? mainDish : paired ? required : undefined,
       )
       if (tier >= 1) add(t + 0.5, 'drone', tier === 1 ? 73 : 93)
       if (paired) add(t + 2.12, 'ball', 251)
@@ -138,7 +186,7 @@ export function route(rng = Math.random, profile = { route: 0, relics: [] }, lap
     add(t + fork, 'nest', random(96, 128))
     if (!finish) {
       const legendary = !round && (i === 8 || rng() < 0.045)
-      const dish = legendary ? (profile.route ? 30 : 7) : undefined
+      const dish = legendary ? (location >= 4 && location < 8 ? 30 : 7) : undefined
       food(fork + random(-0.12, 0.13), pick([0, 0, 1, 2]), dish)
     }
     const path = draw(shapes, pathIds, rng, history.path)
@@ -159,11 +207,24 @@ export function route(rng = Math.random, profile = { route: 0, relics: [] }, lap
     }
   }
   if (!lap) add(random(0.38, 0.51), 'coin', random(200, 224))
+  // Drawing choices are resolved once per object, never once per frame.
+  for (const e of events) if (e.coast !== undefined) e.skin = obstacleSkin(e.kind, e.coast, rng())
   return events.sort((a, b) => a.at - b.at)
 }
 
 export function hazardBox(e) {
   switch (e.kind) {
+    case 'glider':
+    case 'saucer':
+      return [26, e.y - 15, e.y + 15]
+    case 'snowman':
+      return [31, 207, 312]
+    case 'puffer': {
+      const r = e.radius ?? 16
+      return [r, e.y - r, e.y + r]
+    }
+    case 'mine':
+      return [20, e.y - 20, e.y + 20]
     case 'umbrella':
       return [39, 203, 312]
     case 'palm':
@@ -195,6 +256,7 @@ export class Flight {
     this.previousCoast = null
     this.segment = 0
     this.marked = 0
+    this.caught = []
     this.delivered = 0
     this.airCoins = 0
     this.stage = 0
@@ -203,14 +265,23 @@ export class Flight {
     this.pace = this.round?.pace ?? 1
     this.foundCount = 0
     const history = {}
-    this.course = route(rng, profile, 0, history)
-    this.nextCourse = () => route(rng, { ...profile, route: 1 - this.route }, ++this.generated, history)
+    this.plan = this.endless ? mixShores(profile.route, rng) : null
+    this.course = route(rng, profile, 0, history, this.plan)
+    this.nextCourse = () => {
+      this.generated++
+      const rotated = this.plan.map((region) => (region + 1) % routes.length)
+      this.upcoming = this.generated % routes.length ? rotated : mixShores(rotated[0], rng)
+      return route(rng, profile, this.generated, history, this.upcoming)
+    }
     this.revived = false
     this.light = 0
     this.find = null
     this.buffs = profile.boosts.slice()
     this.levels = { ...profile.upgrades }
-    this.skin = profile.skin
+    this.skin =
+      this.endless && profile.shuffleSkin && profile.owned.length
+        ? profile.owned[Math.floor(rng() * profile.owned.length)]
+        : profile.skin
     this.trail = canEquip(profile, profile.trail) ? profile.trail : 0
     this.perk = perk(this.skin)
     this.guard = this.buffs.includes('guard')
@@ -273,6 +344,13 @@ export class Flight {
     for (const e of this.visible) {
       e.x = e.atX - pos
       const t = this.stage * 3 + e.at
+      if (e.kind === 'glider') e.y = e.base + 18 * Math.sin(t * 0.7)
+      if (e.kind === 'saucer') e.y = e.base + 14 * Math.sin(t * 1.35) + 6 * Math.cos(t * 2)
+      if (e.kind === 'mine') e.y = 244 + 24 * Math.sin(t * 1.4)
+      if (e.kind === 'puffer') {
+        e.y = 245 + 18 * Math.sin(t * 0.87)
+        e.radius = 14 + 10 * clamp(1 - Math.abs(e.x) / 105, 0, 1)
+      }
       if (e.kind === 'buoy') e.y = 238 + 36 * Math.sin(t * 1.5)
       if (e.kind === 'lantern') e.y = e.base + Math.sin(t * 0.6) * 26
       if (e.kind === 'ball') e.y = 274 - 80 * Math.abs(Math.sin(t * 0.75))
@@ -288,6 +366,7 @@ export class Flight {
       this.longest = Math.max(this.streak, this.longest)
       this.items.push(e.id)
       this.count++
+      this.caught[e.id] = (this.caught[e.id] || 0) + 1
       if (e.marked) this.marked++
       const points = foods[e.id][1] * this.streak
       this.cargo += points
@@ -357,7 +436,8 @@ export class Flight {
         this.course.push(...this.nextCourse())
       }
       if (this.stage >= boundary) {
-        this.events.push({ kind: 'lap', route: this.route })
+        this.events.push({ kind: 'lap', route: this.plan[0] })
+        this.plan = this.upcoming
         this.lap++
         // Discard the completed circuit, preserving sprites as they scroll off the left edge.
         this.course = this.course.filter((e) => e.atX >= this.scroll - 260)
@@ -377,7 +457,7 @@ export class Flight {
         this.zone = coast % 4
       } else {
         this.zone = segment % 4
-        if (!this.zone) this.route = 1 - this.route
+        this.route = this.plan[this.zone]
       }
       this.events.push({ kind: 'zone', zone: this.zone, route: this.route })
     }

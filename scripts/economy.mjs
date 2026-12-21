@@ -1,6 +1,7 @@
 import { collect, videoGold, videoInterval, goldAmount, grantGold, recordTime } from '../gull/rewards.js'
 // Compare identical, seeded runs using the actual course, collisions and payouts.
 // These controllers measure scenarios, not percentiles of a real audience.
+import { recordDelivery } from '../gull/rating.js'
 import { roundWon, settleRound, frontier, rounds } from '../gull/rounds.js'
 import { Flight } from '../gull/flight.js'
 import { fresh, skins, upgrades, boosts, awards, unlocked, buy, firstHeroCredit } from '../gull/data.js'
@@ -59,15 +60,16 @@ function fly(p, seed, scenario, seconds) {
     }
     if (ev.kind === 'coin') f.coins += grantGold(p, 1) - 1
     if (ev.kind === 'bank') {
+      recordDelivery(p, f.endless, ev.points)
       f.coins += grantGold(p, ev.coins) - ev.coins
       p.bank++
       p.hauls = Math.max(p.hauls, ev.n)
     }
     if (ev.kind === 'relic') f.coins += collect(p, ev.e.id)
-    if (ev.kind === 'zone' && !(ev.route ?? f.route)) p.places = Math.max(p.places, ev.zone + 1)
+    if (ev.kind === 'zone' && !ev.route && ev.zone <= 2) p.places = Math.max(p.places, ev.zone + 1)
     if ((ev.kind === 'end' && ev.finished) || ev.kind === 'lap') {
       p.finish++
-      if (ev.kind === 'lap' && ev.route) p.tourFinish++
+      if (ev.kind === 'lap' && ev.route === 1) p.tourFinish++
       if (!f.hits) p.perfect++
     }
   }
@@ -99,7 +101,7 @@ function shopping(seed, seconds) {
     boostsBought = 0,
     hero = 0
   for (let i = 0; i < 180; i++) {
-    p.route = i % 2
+    p.route = i % 3
     const wallet = p.coins
     const f = fly(p, i * 1234567 + seed, 'regular', Math.min(seconds, 3600 - time))
     recordTime(p, f.time)
@@ -175,7 +177,7 @@ for (const [scenario, seconds, boost = false] of [
   const goals = [skins[3][5], skins[18][5], Infinity, skins[18][5]]
   const reached = goals.map(() => '-')
   for (let i = 0; i < runs; i++) {
-    p.route = i % 2
+    p.route = i % 3
     const f = fly(p, i * 1234567 + 7, scenario, seconds)
     time += f.time
     total += f.coins - (boost ? boosts.find((b) => b.id === 'gold').cost : 0)

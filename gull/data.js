@@ -1,4 +1,4 @@
-import { canGift } from './rewards.js'
+import { canGift, grantGold, starsEarned } from './rewards.js'
 import {
   championById,
   champions,
@@ -105,7 +105,39 @@ export const expedition = [
     low: ['buoy', 'umbrella'],
   },
 ]
-export const routes = [zones, expedition]
+export const horizons = [
+  {
+    name: 'Коралловый риф',
+    weather: 'Морская пена',
+    food: [0, 1, 5, 11, 16, 19, 27, 28],
+    low: ['umbrella', 'palm', 'puffer'],
+    high: ['glider', 'kite', 'balloon'],
+  },
+  {
+    name: 'Форт корсаров',
+    weather: 'Закат',
+    food: [8, 9, 14, 15, 18, 23, 26],
+    low: ['mine', 'buoy', 'ball'],
+    high: ['glider', 'wire', 'drone'],
+  },
+  {
+    name: 'Ледяная арка',
+    weather: 'Сияние',
+    food: [6, 8, 9, 13, 24, 28, 29],
+    low: ['snowman', 'ball', 'puffer'],
+    high: ['balloon', 'drone', 'wire'],
+  },
+  {
+    name: 'Лунная станция',
+    weather: 'Метеоры',
+    food: [7, 16, 20, 22, 25, 29, 30],
+    low: ['mine', 'ball', 'buoy'],
+    high: ['saucer', 'wire', 'glider'],
+  },
+]
+export const coastSheets = ['coasts', 'tour', 'horizons']
+export const routeNames = ['Классика', 'Экспедиция', 'Горизонты']
+export const routes = [zones, expedition, horizons]
 export const upgrades = [
   {
     id: 'wings',
@@ -201,11 +233,20 @@ export const awards = [
   ['heroes', 'Суперстая', 'Открой 12 героев из магазина', 12, 750, 'medal'],
   ['styles', 'Все в сборе', 'Собери все облики из магазина', skins.length, 1500, 'cup'],
   ['album', 'Шведский стол', 'Укради все 31 блюдо', 31, 120, 'bag'],
-  ['tourFinish', 'За горизонт', 'Пройди экспедицию', 1, 50, 'map'],
+  ['tourFinish', 'За горизонт', 'Пролети круг со старта в Пиратском заливе', 1, 50, 'map'],
   ...collections.map(([name], i) => ['set' + i, name, 'Собери весь набор', 6, 300, 'relic' + (i * 6 + 5)]),
   ['museum', 'Смотритель музея', 'Собери все 36 находок', 36, 1000, 'cup'],
   ['champions', 'Островная стая', 'Открой трёх героев за раунды', champions.length, 100, 'map'],
+  // Keep the 60-star prize at its original index in saved claims.
   ['stars', 'Звёздный капитан', 'Получи все 60 звёзд на карте', 60, 500, 'cup'],
+  ...[20, 30, 40, 50, 60, 70, 80, 100, 125, 150, 200].map((gold, i) => [
+    'stars',
+    'Звёзды карты',
+    '',
+    5 * (i + 1),
+    gold,
+    'relic11',
+  ]),
 ]
 export const progress = (p, key) =>
   key.startsWith('set')
@@ -217,7 +258,7 @@ export const progress = (p, key) =>
         classic: p.owned.filter((id) => id < firstHero).length,
         heroes: heroCount(p),
         champions: champions.filter((c) => p.owned.includes(c.id)).length,
-        stars: p.clears.reduce((sum, c) => sum + c.stars, 0),
+        stars: starsEarned(p),
         museum: p.relics.length,
         best: Math.max(p.records[0]?.score || 0, p.endlessRecords[0]?.score || 0),
       }[key] ??
@@ -225,6 +266,17 @@ export const progress = (p, key) =>
       0)
 export const unlocked = (p, i) => progress(p, awards[i][0]) >= awards[i][3]
 export const pending = (p) => awards.filter((_, i) => unlocked(p, i) && !p.claimed.includes(i)).length
+export const starAwards = awards
+  .map(([key, , , stars, coins], id) => ({ key, stars, coins, id }))
+  .filter((a) => a.key === 'stars')
+  .sort((a, b) => a.stars - b.stars)
+export const starClaims = (p) =>
+  starAwards.filter((a) => a.stars <= starsEarned(p) && !p.claimed.includes(a.id))
+export function claimAward(p, id) {
+  if (!awards[id] || p.claimed.includes(id) || !unlocked(p, id)) return 0
+  p.claimed.push(id)
+  return grantGold(p, awards[id][4])
+}
 export function fresh() {
   return {
     coins: 0,
@@ -234,6 +286,7 @@ export function fresh() {
     trail: 0,
     gift: null,
     skin: 0,
+    shuffleSkin: false,
     owned: [0, 1, 2],
     upgrades: { wings: 0, nest: 0, beak: 0 },
     boosts: [],
@@ -248,6 +301,7 @@ export function fresh() {
     taps: 0,
     album: [],
     claimed: [],
+    career: { marathon: 0, score: 0, legacy: false },
     records: [],
     endlessRecords: [],
     endless: true,

@@ -1,16 +1,18 @@
 // Shared test pilot. The only control it supplies is the dive button.
-export function flyCourse(f, step) {
+export function flyCourse(f, step, endStage = 240) {
   let n = -1,
     inverted,
     drone,
     paired
-  while (!f.over && f.time < 80) {
+  while (!f.over && f.stage < endStage) {
     const t = f.stage
     if (n !== Math.floor(t / 5)) {
       n = Math.floor(t / 5)
-      inverted = f.course.some((e) => e.inverted && e.at === 5 * n + 0.52)
-      drone = f.course.some((e) => e.kind === 'drone' && e.at === 5 * n + 0.5)
-      paired = f.course.some((e) => e.kind === 'ball' && e.at === 5 * n + 2.12)
+      // Later circuits add an offset, so equivalent times may differ by a rounding error.
+      const near = (e, offset) => Math.abs(e.at - (5 * n + offset)) < 1e-4
+      inverted = f.course.some((e) => e.inverted && near(e, 0.52))
+      drone = f.course.some((e) => e.kind === 'drone' && near(e, 0.5))
+      paired = f.course.some((e) => e.kind === 'ball' && near(e, 2.12))
     }
     const x = t - 5 * n
     const above = (h) => f.y + f.v / 13 < h

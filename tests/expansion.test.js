@@ -92,7 +92,7 @@ test('Six sets of six. Repeats pay once per pickup and guarantee a new item afte
   assert.deepEqual(weights.slice(0, 6), [28, 24, 20, 14, 10, 4])
 })
 
-test('Expedition has nine types of hazards, new food, all twelve guests and at most one relic', () => {
+test('Expedition has nine types of hazards, new food, all 24 guests and at most one relic', () => {
   const tours = fresh()
   tours.route = 1
   const guests = new Set(),
@@ -114,7 +114,7 @@ test('Expedition has nine types of hazards, new food, all twelve guests and at m
     for (const ev of course) if (hazardBox(ev)) hazards.add(ev.kind)
   }
   assert.equal(drops, 58)
-  assert.equal(guests.size, 12)
+  assert.equal(guests.size, 24)
   assert.equal(hazards.size, 9)
 })
 
@@ -289,7 +289,7 @@ test('The opening delivery pays in two steps and the gold boost has a finite ext
   assert.equal(boosted.goldLeft, 0)
 })
 
-test('Marathon rotates both routes, speeds up and bounds the course queue for long flights', () => {
+test('Marathon rotates three starting shores, speeds up and bounds the course queue for long flights', () => {
   const f = new Flight(fresh(), () => 0.4)
   assert.equal(f.endless, true)
   f.invulnerable = 1300
@@ -306,7 +306,7 @@ test('Marathon rotates both routes, speeds up and bounds the course queue for lo
   assert.equal(laps.length, f.lap)
   assert.deepEqual(
     laps.slice(0, 4).map((e) => e.route),
-    [0, 1, 0, 1],
+    [0, 1, 2, 0],
   )
   assert.ok(f.visible.length && f.visible.some((e) => e.x > 0))
   assert.equal(

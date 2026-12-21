@@ -33,9 +33,23 @@ const css = text('gull/style.css').replace(
   (_, p) => 'url(' + data('gull/' + p) + ')',
 )
 const sprites = Object.fromEntries(
-  ['coasts', 'tour', 'champs', 'map', 'food', 'sprites', 'icons', 'heroes', 'guests', 'snacks', 'relics'].map(
-    (key) => [key, data('gull/art/' + key + '.png')],
-  ),
+  [
+    'coasts',
+    'tour',
+    'horizons',
+    'islands',
+    'holiday',
+    'hazards',
+    'champs',
+    'map',
+    'food',
+    'sprites',
+    'icons',
+    'heroes',
+    'guests',
+    'snacks',
+    'relics',
+  ].map((key) => [key, data('gull/art/' + key + '.png')]),
 )
 const licenses = readdirSync('gull/lib')
   .filter((n) => n.endsWith('.txt'))

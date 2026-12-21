@@ -1,10 +1,13 @@
 import { fresh } from './data.js'
+import { boards, recoverCareer } from './rating.js'
 
 const saveKey = 'seagull:1'
 export function restore() {
   try {
     const p = JSON.parse(localStorage.getItem(saveKey))
-    return { ...fresh(), ...p }
+    const profile = { ...fresh(), ...p }
+    if (!p?.career) profile.career = recoverCareer(profile)
+    return profile
   } catch {
     return fresh()
   }
@@ -19,8 +22,8 @@ export function save(profile) {
 }
 
 let sdk, player, board
-const leaderboardName = (endless) => (endless ? 'marathon' : 'score')
 async function identify() {
+  session = newSession()
   player = await sdk.getPlayer({ scopes: false })
   if (sdk.leaderboards) board = sdk.leaderboards
   else {
@@ -57,39 +60,82 @@ export function playing(active) {
   if (active) sdk?.features?.GameplayAPI?.start()
   else sdk?.features?.GameplayAPI?.stop()
 }
-const bestSent = { score: 0, marathon: 0 }
-export async function submit(score, endless) {
-  const name = leaderboardName(endless)
-  if (!authorized() || !board || score <= bestSent[name]) return
+// Serialize writes for one board. A reconnect or a slow previous request must
+// never replace a larger result with an earlier one.
+function newSession() {
+  return { sent: new Map(), jobs: new Map(), cache: new Map(), nextWrite: 0 }
+}
+let session = newSession()
+async function publish(p, name, local, current) {
+  if (current !== session || !authorized() || !board) return false
+  if (local <= (current.sent.get(name) || 0)) return true
+  const service = board
+  let old = 0
   try {
-    let old
     try {
-      old = await board.getPlayerEntry(name)
+      old = (await service.getPlayerEntry(name))?.score || 0
     } catch (e) {
       if (e.code !== 'LEADERBOARD_PLAYER_NOT_PRESENT') throw e
     }
-    if (!old || old.score < score) await board.setScore(name, score)
-    bestSent[name] = Math.max(score, old?.score || 0)
+    if (current !== session) return false
+    let value = local
+    if (name === 'total') {
+      // Rebase only deliveries made since this browser's last publication.
+      // Persist the absolute target BEFORE sending, so even a lost response
+      // or a reload can retry the same score without adding the flight twice.
+      const user = player.getUniqueID?.() || ''
+      const prev = p.totalReceipt
+      const floor = prev?.user === user ? prev.target : 0
+      value = Math.max(old, floor) + Math.max(0, local - (prev?.local || 0))
+      p.totalReceipt = { user, local, target: value }
+      save(p)
+    }
+    if (value > old) {
+      // One finish can update three boards. Space out SDK writes in the
+      // background while keeping the result screen and replay responsive.
+      while (current === session && current.nextWrite > Date.now()) {
+        await new Promise((resolve) => setTimeout(resolve, current.nextWrite - Date.now()))
+      }
+      if (current !== session) return false
+      current.nextWrite = Date.now() + 1050
+      await service.setScore(name, value)
+    }
+    current.sent.set(name, local)
+    current.cache.delete(name)
     return true
   } catch {
     return false
   }
 }
-export async function ranking(endless) {
-  const name = leaderboardName(endless)
+export function submit(p, name) {
+  if (!authorized() || !board) return Promise.resolve(false)
+  const current = session
+  const value = boards[name].value(p)
+  if (value <= (current.sent.get(name) || 0)) return Promise.resolve(true)
+  const job = (current.jobs.get(name) || Promise.resolve()).then(() => publish(p, name, value, current))
+  current.jobs.set(name, job)
+  return job
+}
+export async function ranking(name) {
+  const current = session
   if (!board) throw Error('offline')
+  await current.jobs.get(name)
+  const cache = current.cache.get(name)
+  if (cache && Date.now() - cache.time < 15000) return cache.rows
+  const uid = player?.getUniqueID?.()
   const result = await board.getEntries(name, {
     quantityTop: 10,
     includeUser: authorized(),
     quantityAround: 2,
   })
-  const uid = player?.getUniqueID?.()
-  return result.entries.map((e) => ({
+  const rows = result.entries.map((e) => ({
     rank: e.rank,
     score: e.score,
-    me: !!uid && uid === e.player.uniqueID,
-    name: e.player.publicName || 'Аноним',
+    me: authorized() && ((!!uid && uid === e.player?.uniqueID) || e.rank === result.userRank),
+    name: e.player?.publicName || 'Аноним',
   }))
+  current.cache.set(name, { time: Date.now(), rows })
+  return rows
 }
 
 export const hasVideo = () => typeof sdk?.adv?.showRewardedVideo === 'function'

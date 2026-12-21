@@ -1,5 +1,7 @@
 import { trailTexture, drawTrail } from './trails.js'
-import { art, src } from './atlas.js'
+import { coastSheets } from './data.js'
+import { trails } from './rewards.js'
+import { art, src, guestSprite } from './atlas.js'
 import { championById, firstHero, heroInfo, hatOffsets } from './collections.js'
 import { bird } from './bird.js'
 import { surface, url } from './pixels.js'
@@ -63,6 +65,7 @@ const frames = {
   sprites: propFrames,
 }
 frames.tour = frames.coasts
+frames.horizons = frames.coasts
 const guestQuotes = [
   'Пирату?!',
   'Это мой обед!',
@@ -72,6 +75,18 @@ const guestQuotes = [
   'Мои суши!',
   'Ах ты, пернатый!',
   'А я замёрз!',
+  'Спасите завтрак!',
+  'Свистать всех!',
+  'Я ж на диете!',
+  'Тысяча акул!',
+  'Без добавки!',
+  'Плыви сюда!',
+  'Сорвалась!',
+  'Верни, остынет!',
+  'Мой паёк!',
+  'Каску надень!',
+  'Где мой бит?!',
+  'Хьюстон, пропажа!',
 ]
 const rand = (a, b) => a + Math.random() * (b - a)
 const load = (src) =>
@@ -208,7 +223,7 @@ export async function makeWorld(callbacks) {
           fleck.rect('#fff', 1, 1)
           this.textures.addCanvas('fleck' + i, fleck.c)
         }
-        for (let i = 1; i <= 3; i++) this.textures.addCanvas('trail' + i, trailTexture(i))
+        for (let i = 1; i < trails.length; i++) this.textures.addCanvas('trail' + i, trailTexture(i))
         this.textures.addCanvas('wire', wire())
         this.textures.addCanvas('post', post())
         this.textures.addCanvas('lantern', lantern())
@@ -338,7 +353,7 @@ export async function makeWorld(callbacks) {
       }
       background() {
         const { w, run, s, anim } = this
-        const coast = run.route ? 'tour' : 'coasts'
+        const coast = coastSheets[run.route]
         const z = run.zone,
           span = Math.max(625, w * 1.14)
         const drift = run.zoneProgress
@@ -346,7 +361,7 @@ export async function makeWorld(callbacks) {
         this.image(coast, backX, 155, span, 310, z)
         if (run.previousCoast !== null && drift < 0.055)
           this.image(
-            run.previousCoast >= 4 ? 'tour' : 'coasts',
+            coastSheets[Math.floor(run.previousCoast / 4)],
             w / 2 - (span - w) * 0.47,
             155,
             span,
@@ -376,10 +391,24 @@ export async function makeWorld(callbacks) {
             this.image('sprites', x, 293, 28 * s, 44, 13, 0, 0.8)
           }
         }
+        const land = run.route === 2 ? [0, 1, 3, 2][z] : run.route && z === 3 ? 2 : z
         const tw = 128 * s
-        for (let x = -offset % tw; x < w; x += tw)
-          this.image('land' + (run.route && z === 3 ? 2 : z), x + tw / 2, 331.5, tw + 0.5, 55)
-        if (z > 1 || (run.route && z === 1)) {
+        for (let x = -offset % tw; x < w; x += tw) this.image('land' + land, x + tw / 2, 331.5, tw + 0.5, 55)
+        if (run.route === 2) {
+          for (let i = 0; i < 30; i++) {
+            const phase = (i * 0.39 + anim * (z === 3 ? 0.48 : 0.12)) % 1
+            this.image(
+              z === 3 ? 'shine' : 'fleck' + [0, 2, 0, 3][z],
+              (i * 51 + anim * 10) % w,
+              z === 0 ? 300 - phase * 60 : z === 1 ? 290 - phase * 130 : phase * 300,
+              z === 3 ? 4 : 2,
+              z === 3 ? 8 : 3,
+              undefined,
+              z === 3 ? 35 : anim * 54,
+              Math.sin(phase * Math.PI) * 0.82,
+            )
+          }
+        } else if (z > 1 || (run.route && z === 1)) {
           for (let i = 0; i < w * 0.12; i++) {
             const x = (i * 41.51 + 5000 - ((anim * (z === 2 ? 125 : 43)) % w) + w) % w
             const y = (73 * i + anim * (z === 2 ? 340 : 40)) % 320
@@ -416,15 +445,16 @@ export async function makeWorld(callbacks) {
         if (x < -80 || x > this.w + 80) return
         const pulse = Math.sin(anim * 6 + e.at)
         if (e.kind === 'food') {
+          const [image, frame] = guestSprite(e.person)
           const px = x - 29 * s,
             sz = 66 * s
           this.image(
-            e.person < 4 ? 'sprites' : 'guests',
+            image,
             px,
             311 - sz / 2 + (e.used ? pulse * 3 : Math.sin(anim * 3)),
             sz * 0.9,
             sz,
-            (e.person >= 4 && e.person < 8 ? e.person - 4 : e.person) + (e.used ? 4 : 0),
+            frame + (e.used ? 4 : 0),
             e.used ? pulse * 6 : 0,
           )
           if (e.used) return
@@ -504,50 +534,75 @@ export async function makeWorld(callbacks) {
             this.image('icons', x, y, (8 + 9 * Math.abs(Math.sin(anim * 4 + e.at))) * s, 17 * s, 10)
         } else {
           let tagY
-          switch (e.kind) {
-            case 'palm':
-            case 'umbrella': {
-              const palm = e.kind === 'palm'
+          if (e.skin != null) {
+            const id = e.skin
+            if (id <= 3) {
+              const h = id === 3 ? 129 : 107
+              this.image('hazards', x, 311 - h / 2, (id === 2 ? 84 : 103) * s, h, id)
+              tagY = 311 - h - 15
+            } else {
+              const aircraft = id >= 8 && id <= 11
+              const kite = id >= 14
+              const size = e.kind === 'puffer' ? e.radius * 2.35 : id === 4 ? 54 : 51
+              const h = aircraft ? 41 : kite ? 76 : size
               this.image(
-                'sprites',
+                'hazards',
                 x,
-                palm ? 250 : 257,
-                (palm ? 106 : 98) * s,
-                palm ? 129 : 107,
-                palm ? 12 : 8,
+                y + (kite ? 11 : 0),
+                (aircraft ? 72 : kite ? 57 : size) * s,
+                h * s,
+                id,
+                e.kind === 'ball' ? anim * 125 : pulse * (aircraft ? 4 : 10),
               )
-              tagY = palm ? 171 : 188
-              break
+              if (id === 8 || id === 12)
+                this.image('shine', x, y + (id === 12 ? -18 : 9) * s, (9 + 4 * pulse) * s)
+              tagY = y + (e.base > 180 ? -1 : 1) * (h / 2 + 14 + (kite ? 11 : 0)) * s
             }
-            case 'lantern':
-              this.image('lantern', x, y, 46 * s, 64 * s, undefined, pulse * 12)
-              tagY = y + 40 * s
-              break
-            case 'buoy':
-              this.image('buoy', x, y, 49 * s, 55 * s, undefined, pulse * 14)
-              tagY = y - 35 * s
-              break
-            case 'ball':
-              this.image('sprites', x, y, 46 * s, 46 * s, 15, anim * 140)
-              tagY = y - 33 * s
-              break
-            case 'kite':
-              this.image('sprites', x + 6 * s, y + 14 * s, 62 * s, 76 * s, 9, pulse * 9)
-              tagY = y + 60 * s
-              break
-            case 'wire':
-              this.image('wire', x, y - 41, 74 * s, 151)
-              tagY = y + 47
-              break
-            case 'drone':
-              this.image('sprites', x, y, 63 * s, 35 * s, 10, pulse * 6)
-              tagY = y + 29 * s
-              break
-            case 'balloon':
-              this.image('sprites', x, y + 14 * s, 45 * s, 81 * s, 11, pulse * 10)
-              tagY = y + 57 * s
-              break
-          }
+          } else
+            switch (e.kind) {
+              case 'palm':
+              case 'umbrella': {
+                const palm = e.kind === 'palm'
+                this.image(
+                  'sprites',
+                  x,
+                  palm ? 250 : 257,
+                  (palm ? 106 : 98) * s,
+                  palm ? 129 : 107,
+                  palm ? 12 : 8,
+                )
+                tagY = palm ? 171 : 188
+                break
+              }
+              case 'lantern':
+                this.image('lantern', x, y, 46 * s, 64 * s, undefined, pulse * 12)
+                tagY = y + 40 * s
+                break
+              case 'buoy':
+                this.image('buoy', x, y, 49 * s, 55 * s, undefined, pulse * 14)
+                tagY = y - 35 * s
+                break
+              case 'ball':
+                this.image('sprites', x, y, 46 * s, 46 * s, 15, anim * 140)
+                tagY = y - 33 * s
+                break
+              case 'kite':
+                this.image('sprites', x + 6 * s, y + 14 * s, 62 * s, 76 * s, 9, pulse * 9)
+                tagY = y + 60 * s
+                break
+              case 'wire':
+                this.image('wire', x, y - 41, 74 * s, 151)
+                tagY = y + 47
+                break
+              case 'drone':
+                this.image('sprites', x, y, 63 * s, 35 * s, 10, pulse * 6)
+                tagY = y + 29 * s
+                break
+              case 'balloon':
+                this.image('sprites', x, y + 14 * s, 45 * s, 81 * s, 11, pulse * 10)
+                tagY = y + 57 * s
+                break
+            }
           if (!e.used) this.text('!', x, tagY, 22 * s, '#ff553a')
         }
       }

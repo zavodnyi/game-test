@@ -114,7 +114,7 @@ test('A complete route is possible without upgrades or taking damage', () => {
     if (n >= 12 && x > 1.31 && x < 2.38) return s.y + s.v / 13 < 150
     return x < 2.79
   }
-  for (const route of [0, 1])
+  for (const route of [0, 1, 2])
     for (const seed of [0.01, 0.37, 0.71, 0.99]) {
       const run = new Flight({ ...fresh(), route }, () => seed)
       while (!run.over && run.time < duration) run.step(1 / 90, pilot(run.stage, run))

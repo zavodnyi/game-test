@@ -7,8 +7,16 @@ export const trails = [
   ['Пузыри', 10],
   ['Радуга', 25],
   ['Комета', 45],
+  ['Жемчуг', 0, 20],
+  ['Неон', 0, 40],
+  ['Звездопад', 0, 60],
 ]
-export const canEquip = (p, id) => !!trails[id] && p.airTime >= trails[id][1] * 60
+export const starsEarned = (p) => p.clears.reduce((sum, c) => sum + c.stars, 0)
+export const canEquip = (p, id) => {
+  const trail = trails[id]
+  if (!trail) return false
+  return trail[2] ? starsEarned(p) >= trail[2] : p.airTime >= trail[1] * 60
+}
 export const giftReady = (p) => p.airTime >= 3600 && p.gift == null
 export const canGift = (p, id) =>
   giftReady(p) && shopHero(id) && heroInfo(id).variant === 0 && !p.owned.includes(id)
