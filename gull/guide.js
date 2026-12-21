@@ -1,12 +1,12 @@
 import { bird } from './bird.js'
-import { tile } from './atlas.js'
+import { tile, coastTile } from './atlas.js'
 import { foodFrames } from './world.js'
 import { unlock, sound } from './sound.js'
 
 export function guide() {
   return `<div class="practice">
     <strong id="step" aria-live="polite">1/2 · Зажми, чтобы нырнуть</strong>
-    <div id="training" role="button" aria-label="Зажми экран или пробел, чтобы схватить хот-дог" tabindex="0">
+    <div id="training" style="${coastTile('coasts')}" role="button" aria-label="Зажми экран или пробел, чтобы схватить хот-дог" tabindex="0">
       <i class="target chicks" style="${tile('food', 15, foodFrames[15])}"></i>
       <span class="guide-path"></span>
       <div class="student"><img alt="" draggable="false" src="${bird(0).toDataURL()}"></div>

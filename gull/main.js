@@ -32,9 +32,11 @@ import {
   acceptGift,
 } from './data.js'
 import { makeWorld } from './world.js'
+import { bird } from './bird.js'
 import { guide, train } from './guide.js'
 import { wardrobe as skinList, museum, stats } from './gallery.js'
-import { setupSheets } from './atlas.js'
+import { homeArt, loadEngine } from './resources.js'
+import { setupSheets, coastTile } from './atlas.js'
 import { championById, countTheft, relicName } from './collections.js'
 import { tracks } from './music.js'
 import { sound, unlock, audio } from './sound.js'
@@ -102,18 +104,40 @@ let boardName = profile.endless ? 'marathon' : 'score'
 let beforeStars
 const submitBests = () => Promise.all(Object.keys(boards).map((name) => net.submit(profile, name)))
 const pause = () => mode === 'paused' || mode === 'end' || mode === 'home'
-const boardPromise = net.connect(
-  () => {
-    sdkPaused = true
-    interrupt()
-  },
-  () => {
-    sdkPaused = false
-    setAudio()
-  },
-)
-const worldPromise = makeWorld({ paused: pause, tick })
+const boardPromise = net
+  .connect(
+    () => {
+      sdkPaused = true
+      interrupt()
+    },
+    () => {
+      sdkPaused = false
+      setAudio()
+    },
+  )
+  .then(() => net.attach(profile, cloudChanged))
+const loading = $('#loading')
+$('#loading-bird').append(bird(0, 2))
+function busy(message) {
+  if (message) loading.querySelector('span').textContent = message
+  loading.hidden = !message
+  $('#game').inert = !!message
+}
+async function buffer(needed) {
+  interrupt(true)
+  const active = run
+  notify('Загружаем берег…')
+  try {
+    await needed
+    if (run === active && mode === 'paused') notify('Берег готов! Можно продолжать')
+  } catch {
+    if (run === active && mode === 'paused') notify('Проверь сеть и нажми «Продолжить»')
+  }
+}
 const refresh = () => {
+  const cloudButton = $('[data-go="cloud"]')
+  cloudButton.hidden = !net.online()
+  cloudButton.dataset.state = net.cloud?.state || 'guest'
   $('[data-go="music"]').classList.toggle('muted', !profile.music)
   $('[data-go="map"]').classList.toggle('gold', profile.route !== 0)
   $('#balance').textContent = fmt(profile.coins)
@@ -155,12 +179,25 @@ function setAudio() {
 }
 refresh()
 setAudio()
-Promise.all([worldPromise, document.fonts.ready, boardPromise])
+Promise.all([homeArt(), document.fonts.ready, boardPromise])
   .then(() => {
+    refresh()
+    setAudio()
+    busy()
     net.ready()
+    if (net.cloud?.conflict) open('cloud')
     submitBests()
+    // Warm up the engine while the player explores the menu or tutorial.
+    setTimeout(() => loadEngine().catch(() => {}), 750)
   })
-  .catch(() => notify('Не удалось загрузить игру. Обновите страницу.'))
+  .catch(() => {
+    busy('Не удалось загрузить игру')
+    const retry = document.createElement('button')
+    retry.className = 'pixel gold'
+    retry.textContent = 'Повторить'
+    retry.onclick = () => location.reload()
+    loading.append(retry)
+  })
 
 function drawHud() {
   const s = run
@@ -217,20 +254,25 @@ async function start() {
   hidePanel()
   mode = 'loading'
   isDown = false
+  const candidate = new Flight(profile)
+  const timer = setTimeout(() => busy('Готовим вылет…'), 160)
+  $('#game').inert = true
   try {
-    scene = await worldPromise
+    scene ??= await makeWorld({ paused: pause, tick, buffer })
+    await scene.prepare(candidate)
   } catch {
-    mode = 'home'
-    home.hidden = false
-    flight.hidden = true
-    notify('Загрузите страницу заново')
+    menu()
+    notify('Не удалось загрузить берег. Проверь сеть и попробуй снова')
     return
+  } finally {
+    clearTimeout(timer)
+    busy()
   }
   home.hidden = true
   flight.hidden = false
   previousBest = best()
   currentRecord = null
-  run = new Flight(profile)
+  run = candidate
   mode = 'ready'
   lastHud = ''
   scene.show(run)
@@ -395,6 +437,7 @@ function end(finished) {
   }
   checkpoint()
   store()
+  net.cloud?.flush()
   submitBests()
   open('result')
 }
@@ -429,6 +472,7 @@ function menu() {
   coach.hidden = true
   clearTimeout(coachTimer)
   refresh()
+  if (net.cloud?.conflict) open('cloud')
 }
 function hidePanel() {
   stopTraining?.()
@@ -549,7 +593,7 @@ function scores() {
     loadLeaders(boardName)
     return (
       html +
-      `<div id="leaders">Загружаем рейтинг…</div>${net.authorized() ? '' : button('login', 'Войти через Яндекс', 'gold wide')}`
+      `<div id="leaders">Загружаем рейтинг…</div>${net.authorized() ? '' : '<p class="note">Войди, чтобы отправлять результаты и сохранять прогресс в облаке.</p>' + button('login', 'Войти через Яндекс', 'gold wide')}`
     )
   }
   if (boardName === 'total' || boardName === 'style') return html
@@ -733,7 +777,7 @@ function map() {
       .map((r, i) =>
         button(
           'route:' + i,
-          `<span class="landscapes" style="background-image:var(--${coastSheets[i]}-sheet)"></span>
+          `<span class="landscapes" style="${coastTile(coastSheets[i])}"></span>
            <strong>${r[0].name}</strong><small>${routeNames[i]}${i === profile.route ? ' · Старт' : ''}</small>`,
           'map-option ' + (i === profile.route ? 'gold' : ''),
           'aria-pressed="' + (i === profile.route) + '"',
@@ -785,7 +829,72 @@ function pausePanel() {
     ${beforePause === 'ready' ? (run.round ? button('levels', 'К карте', 'wide') : button('home', 'В меню', 'wide')) : button('end', 'Завершить вылет', 'wide') + '<small>Зачтутся очки из гнёзд</small>'}
   </div>`
 }
+function cloudChanged(state) {
+  $('[data-go="cloud"]').dataset.state = state
+  if (sheet === 'cloud' && !panel.inert) open('cloud', '', true)
+  if (state === 'conflict' && mode === 'home' && !sheet && loading.hidden) open('cloud')
+  if (state === 'synced' && loading.hidden) submitBests()
+}
+function saves() {
+  const cloud = net.cloud
+  const summary = (p) =>
+    fmt(p.coins) + ' монет · ' + p.clears.length + '/20 островов · ' + p.owned.length + ' обликов'
+  if (!cloud)
+    return (
+      '<p class="note">Прогресс сохраняется в этом браузере. Войди через Яндекс, чтобы продолжить игру на другом устройстве.</p>' +
+      (net.authorized()
+        ? '<p class="note">Облако временно недоступно.</p>'
+        : button('login', 'Войти через Яндекс', 'gold wide'))
+    )
+  if (cloud.conflict) {
+    const option = (id, title, slot) =>
+      button(
+        'useSave:' + id,
+        '<strong>' +
+          title +
+          '</strong><span>' +
+          summary(slot.profile) +
+          '</span><span>' +
+          (championById(slot.profile.skin)?.name ?? skins[slot.profile.skin][0]) +
+          ' · звёзды ' +
+          slot.profile.clears.reduce((sum, level) => sum + level.stars, 0) +
+          '/60 · альбом ' +
+          slot.profile.relics.length +
+          '/36' +
+          '</span><small>' +
+          fmt(slot.profile.career.marathon + slot.profile.career.score) +
+          ' очков · ' +
+          new Date(slot.at).toLocaleString('ru-RU') +
+          '</small>',
+        'save-choice wide',
+      )
+    return (
+      '<p class="note">Сохранения различаются. Выбери одно для всех устройств. Балансы и покупки из двух игр не суммируются.</p>' +
+      option('local', 'Это устройство', cloud.slot) +
+      option('cloud', 'Облако Яндекса', cloud.conflict)
+    )
+  }
+  const status = {
+    synced: 'Сохранено в облаке',
+    empty: 'Облако подключено',
+    pending: 'Ожидает отправки',
+    saving: 'Сохраняем…',
+    offline: 'Нет связи с облаком. Повторим автоматически.',
+    loading: 'Проверяем сохранения…',
+  }[cloud.state]
+  return (
+    '<div class="sync-title">' +
+    icon('cloud') +
+    status +
+    '</div>' +
+    '<p class="note">' +
+    summary(profile) +
+    '</p><p class="note">После вылета сохраняются монеты, покупки, звёзды и коллекции. Перед сменой устройства дождись подтверждения.</p>' +
+    button('sync', 'Проверить сохранение', 'wide gold', cloud.state === 'saving' ? 'disabled' : '')
+  )
+}
 const headings = {
+  cloud: 'Сохранения',
   guide: 'Пробный полёт',
   music: 'Музыка',
   map: 'Маршруты',
@@ -798,6 +907,7 @@ const headings = {
   pause: 'Пауза',
 }
 const renderers = {
+  cloud: saves,
   guide,
   music,
   map,
@@ -865,7 +975,7 @@ function close() {
 }
 
 async function action(go, el) {
-  if (watching) return
+  if (watching || $('#game').inert) return
   unlock()
   const [cmd, arg] = go.split(':')
   if (cmd !== 'squawk') sound('tap')
@@ -989,12 +1099,36 @@ async function action(go, el) {
       open(sheet, arg)
       break
     case 'login':
+      watching = true
+      panel.inert = true
+      setAudio()
       try {
         await net.login()
-        await submitBests()
-        if (sheet === 'board') open('board', 'world')
+        await net.attach(profile, cloudChanged)
+        refresh()
+        submitBests()
+        if (net.cloud?.conflict || sheet === 'cloud') open('cloud')
+        else if (sheet === 'board') open('board', 'world')
       } catch {
         notify('Вход отменён')
+      } finally {
+        panel.inert = false
+        watching = false
+        setAudio()
+      }
+      break
+    case 'sync':
+      if (net.cloud) {
+        if (net.cloud.next > Date.now()) notify('Подожди несколько секунд')
+        else await net.cloud.flush(true)
+      }
+      break
+    case 'useSave':
+      if (sheet === 'cloud' && net.cloud?.choose(arg)) {
+        refresh()
+        setAudio()
+        submitBests()
+        open('cloud')
       }
       break
     case 'claimStars':
@@ -1076,7 +1210,7 @@ for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
     if (e.isPrimary) release()
   })
 window.addEventListener('keydown', (e) => {
-  if (panel.open) return
+  if (panel.open || $('#game').inert) return
   if (e.code === 'Escape' || e.code === 'KeyP') {
     if (!e.repeat) {
       if (['play', 'ready', 'reviving'].includes(mode)) {
@@ -1100,6 +1234,7 @@ document.addEventListener('visibilitychange', () => {
   if (hidden) {
     interrupt()
     store()
+    net.cloud?.flush()
   } else setAudio()
 })
 window.addEventListener('blur', () => {
@@ -1111,4 +1246,8 @@ window.addEventListener('focus', () => {
   setAudio()
 })
 window.addEventListener('contextmenu', (e) => e.preventDefault())
-window.addEventListener('pagehide', () => net.save(profile))
+window.addEventListener('online', () => net.cloud?.flush())
+window.addEventListener('pagehide', () => {
+  net.save(profile)
+  net.cloud?.flush()
+})

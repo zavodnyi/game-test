@@ -56,6 +56,16 @@ function icon(key) {
     ice = '#87e8ff',
     green = '#4ee45b'
   switch (key) {
+    case 'cloud':
+      r(ice, 2, 10, 16, 6)
+      r(white, 2, 9, 16, 5)
+      r(white, 4, 7, 12, 7)
+      r(white, 7, 4, 7, 10)
+      r(white, 6, 6, 9, 5)
+      r('#2863c1', 9, 8, 2, 7)
+      l('#2863c1', 6, 11, 10, 7, 2)
+      l('#2863c1', 10, 7, 13, 11, 2)
+      break
     case 'play':
       p(white, 4, 2, 7, 2, 18, 9, 18, 11, 7, 18, 4, 18)
       r('#b9ddff', 5, 15, 4, 2)

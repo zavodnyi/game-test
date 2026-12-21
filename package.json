@@ -4,11 +4,14 @@
   },
   "type": "module",
   "name": "seagull-yandex",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "scripts": {
     "start": "python3 -m http.server 3000 --bind 0.0.0.0",
     "test": "node --test",
     "economy": "node scripts/economy.mjs",
     "build": "node scripts/build.mjs"
+  },
+  "devDependencies": {
+    "sharp": "0.35.6"
   }
 }

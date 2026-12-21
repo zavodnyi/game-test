@@ -11,7 +11,8 @@
   <script type="module" src="./gull/main.js"></script>
 </head>
 <body>
-  <main id="game">
+  <div id="loading" role="status"><div id="loading-bird"></div><span>Готовим набережную…</span><i></i></div>
+  <main id="game" inert>
     <section id="home" aria-label="Главное меню">
       <div id="twinkles" aria-hidden="true"></div>
       <div id="top">
@@ -20,6 +21,7 @@
           <i data-icon="coin"></i><b id="balance">0</b><i data-icon="plus"></i>
         </button>
         <button data-go="map" class="pixel square" aria-label="Выбрать маршрут" title="Маршруты"><i data-icon="map"></i></button>
+        <button data-go="cloud" class="pixel square" aria-label="Сохранения" title="Сохранения" hidden><i data-icon="cloud"></i></button>
         </div>
         <div class="tools">
           <button data-go="music" class="pixel square" aria-label="Музыка" title="Музыка"><i data-icon="music"></i></button>

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<title>Чайка, отдай! · Оформление</title>
+<style>body{margin:0}canvas{display:block}</style>
+<canvas></canvas>
+<script type="module">
+import {logo, url} from '../../gull/pixels.js'
+const img=async path=>{
+  const asset=new Image()
+  asset.src=path
+  await asset.decode()
+  return asset
+}
+const [beach,bird,star,shine]=await Promise.all([
+  img('../../gull/art/beach.png'),img('../../gull/art/mascot.png'),img(url('star')),img(url('shine'))
+])
+const title=document.createElement('canvas')
+logo(title,false)
+const view=document.querySelector('canvas')
+const ctx=view.getContext('2d',{alpha:false})
+function draw(item,x,y,w){
+  ctx.drawImage(item,x,y,w,Math.round(w*item.height/item.width))
+}
+function light(x,y,r){
+  const sun=ctx.createRadialGradient(x,y,0,x,y,r)
+  sun.addColorStop(0,'#fffa8a')
+  sun.addColorStop(.54,'#6ffaff85')
+  sun.addColorStop(1,'#0eb4ff00')
+  ctx.fillStyle=sun
+  ctx.fillRect(0,0,800,512)
+}
+function mascot(x,y,w){
+  ctx.save()
+  ctx.shadowOffsetY=9
+  ctx.shadowColor='#08155073'
+  ctx.shadowBlur=6
+  draw(bird,x,y,w)
+  ctx.restore()
+}
+window.showcase=(kind)=>{
+  view.width=kind==='icon'?512:800
+  view.height=kind==='icon'?512:470
+  ctx.imageSmoothingQuality='high'
+  if(kind==='icon'){
+    draw(beach,-356,0,1224)
+    light(275,245,352)
+    mascot(-375,-6,1050)
+    ctx.imageSmoothingEnabled=false
+    draw(star,39,67,61)
+    draw(shine,103,43,32)
+    draw(star,415,413,58)
+    draw(shine,380,449,25)
+  }else{
+    draw(beach,-18,0,836)
+    light(418,228,324)
+    if(kind==='cover'){
+      mascot(86,130,620)
+      ctx.imageSmoothingEnabled=false
+      draw(title,85,19,630)
+    }else{
+      mascot(25,36,750)
+      ctx.imageSmoothingEnabled=false
+    }
+    for(const [x,y,w] of [[225,133,39],[258,119,20],[535,139,23],[595,298,54],[638,291,25],[144,267,32],[174,252,18]]){
+      draw(w>27?star:shine,x,y,w)
+    }
+  }
+}
+showcase('cover')
+</script></html>

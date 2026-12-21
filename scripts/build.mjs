@@ -1,69 +1,80 @@
 import { build } from 'esbuild'
 import { execFileSync } from 'node:child_process'
-import { readFileSync, writeFileSync, mkdirSync, cpSync, readdirSync } from 'node:fs'
+import { readFileSync, writeFileSync, mkdirSync, readdirSync } from 'node:fs'
+import { packArt } from './pack-art.mjs'
 
 const text = (path) => readFileSync(path, 'utf8')
-function data(file) {
-  const mime = file.endsWith('.woff2') ? 'font/woff2' : 'image/png'
-  return 'data:' + mime + ';base64,' + readFileSync(file).toString('base64')
+const packed = await packArt()
+const root = 'dist/yandex'
+const files = []
+for (const part of ['lib', 'art']) mkdirSync(root + '/gull/' + part, { recursive: true })
+function emit(path, data) {
+  writeFileSync(root + '/' + path, data)
+  files.push(path)
 }
 const html = text('index.html')
-const index = html.replace('<script defer', '<script src="/sdk.js"></script>\n  <script defer')
-mkdirSync('dist/yandex', { recursive: true })
-cpSync('gull', 'dist/yandex/gull', { recursive: true })
-writeFileSync('dist/yandex/index.html', index)
-// A new archive each time, so deleted assets don't linger.
-const zip = execFileSync('zip', ['-qr', '-', 'index.html', 'gull'], {
-  cwd: 'dist/yandex',
+  .replace('<html ', '<html data-frames ')
+  .replace(/<script defer.*<\/script>/, '')
+  .replace('mascot.png', 'mascot.webp')
+const css = text('gull/style.css').replaceAll('.png)', '.webp)')
+const js = (
+  await build({
+    entryPoints: ['gull/main.js'],
+    bundle: true,
+    format: 'esm',
+    target: 'es2022',
+    write: false,
+    minifyWhitespace: true,
+  })
+).outputFiles[0].text
+const libs = readdirSync('gull/lib')
+const engine = 'gull/lib/phaser.min.js'
+const index = html.replace(
+  '<script type="module"',
+  '<script src="/sdk.js"></script>\n  <script type="module"',
+)
+emit('index.html', index)
+emit('gull/main.js', js)
+emit('gull/style.css', css)
+for (const name of libs) emit('gull/lib/' + name, readFileSync('gull/lib/' + name))
+for (const name of Object.keys(packed).sort()) emit('gull/art/' + name + '.webp', packed[name])
+// Only ship files emitted in this build. Never include old files, tests or store art.
+const zip = execFileSync('zip', ['-q', '-', '-@'], {
+  cwd: root,
+  input: files.join('\n') + '\n',
   maxBuffer: 80 * 1024 * 1024,
 })
 writeFileSync('dist/chaika-yandex.zip', zip)
 
-// file:// cannot fetch ES modules. Embed the game and its assets for offline play.
-const { outputFiles } = await build({
-  entryPoints: ['gull/main.js'],
-  bundle: true,
-  format: 'iife',
-  write: false,
-  target: 'es2022',
-})
+const base64 = (data) => data.toString('base64')
 const script = (code) => '<script>' + code.replaceAll('</script', '<\\/script') + '</script>'
-const css = text('gull/style.css').replace(
-  /url\(((?:art|lib)\/[^)]+)\)/g,
-  (_, p) => 'url(' + data('gull/' + p) + ')',
-)
+const inlineCss = css
+  .replace(
+    /url\(art\/(\w+)\.webp\)/g,
+    (_, name) => 'url(data:image/webp;base64,' + base64(packed[name]) + ')',
+  )
+  .replace(
+    /url\((lib\/[^)]+)\)/g,
+    (_, path) => 'url(data:font/woff2;base64,' + base64(readFileSync('gull/' + path)) + ')',
+  )
 const sprites = Object.fromEntries(
-  [
-    'coasts',
-    'tour',
-    'horizons',
-    'islands',
-    'holiday',
-    'hazards',
-    'champs',
-    'map',
-    'food',
-    'sprites',
-    'icons',
-    'heroes',
-    'guests',
-    'snacks',
-    'relics',
-  ].map((key) => [key, data('gull/art/' + key + '.png')]),
+  Object.entries(packed)
+    .filter(([id]) => !['mascot', 'beach', 'portrait'].includes(id))
+    .map(([id, b]) => [id, base64(b)]),
 )
-const licenses = readdirSync('gull/lib')
-  .filter((n) => n.endsWith('.txt'))
-  .map((n) => text('gull/lib/' + n))
+const licenses = libs
+  .filter((name) => name.endsWith('.txt'))
+  .map((name) => text('gull/lib/' + name))
   .join('\n')
 const offline = html
-  .replace(/<link rel="stylesheet".+>/, () => '<style>' + css + '</style>')
+  .replace(/<link rel="stylesheet".+>/, () => '<style>' + inlineCss + '</style>')
   .replace(/<script .+<\/script>/g, '')
-  .replace('./gull/art/mascot.png', data('gull/art/mascot.png'))
+  .replace('./gull/art/mascot.webp', 'data:image/webp;base64,' + base64(packed.mascot))
   .replace('</body>', () =>
     [
-      script(text('gull/lib/phaser.min.js')),
+      script(text(engine)),
       script('window.inlineSprites=' + JSON.stringify(sprites)),
-      script(outputFiles[0].text),
+      script('(()=>{' + js + '})()'),
       '<!--' + licenses + '--></body>',
     ].join('\n'),
   )

@@ -2125,3 +2125,103 @@ article .done {
     font-size: 0.71em;
   }
 }
+
+#loading {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: linear-gradient(180deg, #1373cc, #27bded 65%, #a8f4ff 65%, #30c6e7 66%, #0783c2);
+  font: clamp(20px, 4vmin, 38px) var(--pixel);
+  text-shadow: 0 3px #0e3c7c;
+}
+#loading-bird canvas {
+  width: clamp(80px, 15vmin, 132px);
+  image-rendering: pixelated;
+  animation: bob 1s ease-in-out infinite;
+}
+#loading > i {
+  background: #164992;
+  border: 3px solid #0d3066;
+  width: 7.6em;
+  height: 0.48em;
+  overflow: hidden;
+}
+#loading > i:after {
+  content: '';
+  display: block;
+  width: 40%;
+  height: 100%;
+  background: #ffdf49;
+  animation: swim 1.1s ease-in-out infinite alternate;
+}
+#loading button {
+  padding: 0.6em 1em;
+}
+@keyframes swim {
+  to {
+    transform: translateX(150%);
+  }
+}
+
+[data-go='cloud']:after {
+  content: '';
+  position: absolute;
+  right: 9%;
+  bottom: 16%;
+  width: 0.34em;
+  height: 0.34em;
+  border: 2px solid var(--ink);
+  background: #ffcb33;
+  border-radius: 50%;
+}
+[data-go='cloud'][data-state='guest']:after {
+  display: none;
+}
+[data-go='cloud']:is([data-state='synced'], [data-state='empty']):after {
+  background: #48ff99;
+}
+[data-go='cloud']:is([data-state='conflict'], [data-state='offline']):after {
+  background: #ff5757;
+}
+.sync-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.44em;
+  margin: 0.45em auto 0.85em;
+  color: #ffe479;
+  text-align: center;
+}
+.sync-title i {
+  font-size: 2em;
+}
+.save-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.34em;
+  padding: 0.6em 0.2em;
+}
+.save-choice strong {
+  font-weight: normal;
+  color: var(--gold);
+}
+.save-choice span,
+.save-choice small {
+  font: normal max(12px, 0.61em) var(--face);
+}
+@media (max-width: 440px) {
+  #top:has([data-go='cloud']:not([hidden])) .square {
+    --size: min(11vw, 42px);
+  }
+  #top:has([data-go='cloud']:not([hidden])) .wallet b {
+    max-width: 16vw;
+  }
+  #top:has([data-go='cloud']:not([hidden])) .wallet {
+    font-size: min(4.5vw, 19px);
+  }
+}

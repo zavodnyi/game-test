@@ -343,14 +343,26 @@ def verify_campaign(p, base):
     # Attach a test-only controller to the copy served in this page. Advance
     # ordinary ticks with the button held/released. No score or state edits.
     driver = Path('tests/pilot.js').read_text() + """
-    window.simulateFlight = () => {
+    const pilotStep = down => {
+      if(mode!=='play')throw Error('Pilot interrupted in '+mode)
+      isDown=down
+      tick(1/90)
+    }
+    window.simulateFlight = async () => {
+      await Promise.all(Array.from({length:run.round.blocks},(_,i)=>scene.stream.request(i)))
       dive()
-      flyCourse(run, down => { isDown = down; tick(1/90) })
+      flyCourse(run, pilotStep)
       return {collected: run.airCoins, coins: run.coins, bonus: run.victory?.bonus}
     }
-    window.simulateTo = stage => {
+    window.simulateTo = async stage => {
+      // The accelerated pilot can cross a loading zone in a single JS task.
+      // Do not advance the render clock until the new visible blocks are ready.
+      scene.game.loop.sleep()
       if (mode === 'ready') dive()
-      flyCourse(run,down=>{isDown=down;tick(1/90)},stage)
+      flyCourse(run,pilotStep,stage)
+      const block=Math.floor(run.stage/5)
+      await Promise.all([block,block+1,block+2].map(n=>scene.stream.request(n)))
+      scene.game.loop.wake()
       return {coast:run.area.name, skin:run.skin, lap:run.lap, hearts:run.hearts}
     }
     """

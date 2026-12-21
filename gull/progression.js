@@ -71,7 +71,7 @@ export function personalScore(p, name, world, listing) {
   const value = isStyle ? styleScore(p) : careerScore(p)
   const badge = `<div class="rating-value"><i data-icon="${boards[name].icon}"></i>${isStyle ? 'Стиль' : 'Очки за всё время'}<b>${fmt(value)}</b></div>`
   if (world)
-    return badge + '<p class="note">Показан твой прогресс на этом устройстве. Ниже — мировой рейтинг.</p>'
+    return badge + '<p class="note">Здесь твой прогресс в игре. Ниже — мировой рейтинг.</p>'
   if (isStyle) {
     return (
       badge +
@@ -90,7 +90,7 @@ export function personalScore(p, name, world, listing) {
   }
   return (
     badge +
-    '<p class="note">Все очки из гнёзд на этом устройстве. Повторы и прерванные вылеты тоже в зачёте.</p>' +
+    '<p class="note">Все очки из гнёзд в этом профиле. Повторы и прерванные вылеты тоже в зачёте.</p>' +
     ['marathon', 'score']
       .map((key) =>
         listing(

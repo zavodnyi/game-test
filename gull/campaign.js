@@ -2,7 +2,7 @@ import { rounds, extraTarget, roundPrize, frontier, completed, objective, goalMe
 import { foods, routes, coastSheets } from './data.js'
 import { goldAmount, starsEarned, trails } from './rewards.js'
 import { championArt } from './gallery.js'
-import { tile, guestSprite } from './atlas.js'
+import { tile, guestSprite, coastTile } from './atlas.js'
 import { foodFrames, propFrames } from './world.js'
 
 // Coordinates follow the islands on the map in art/map.png.
@@ -96,7 +96,7 @@ export function campaign(p, id, { button, cash }) {
   return `<div class="voyage">
     ${mapArt(p, id)}
     <div class="briefing">
-      <div class="round-banner" style="background-image:var(--${coastSheets[Math.floor(r.coasts[0] / 4)]}-sheet);background-position:50% ${((r.coasts[0] % 4) * 100) / 3}%">
+      <div class="round-banner" style="${coastTile(coastSheets[Math.floor(r.coasts[0] / 4)], r.coasts[0] % 4)}">
         <span>${coast.name}</span>
         <div class="cast" style="--guests:${r.cast.length}">${r.cast.map(guestArt).join('')}</div>
       </div>

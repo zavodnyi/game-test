@@ -1,48 +1,13 @@
+import { FlightArt, loadEngine, loadImage as load } from './resources.js'
 import { trailTexture, drawTrail } from './trails.js'
 import { coastSheets } from './data.js'
 import { trails } from './rewards.js'
-import { art, src, guestSprite } from './atlas.js'
+import { art, frames, foodFrames, src, guestSprite, sliced } from './atlas.js'
 import { championById, firstHero, heroInfo, hatOffsets } from './collections.js'
 import { bird } from './bird.js'
 import { surface, url } from './pixels.js'
 
-// Atlas frames use actual sprite extents, not a regular grid.
-export const foodFrames = [
-  [25, 50, 299, 257],
-  [337, 43, 288, 263],
-  [640, 50, 280, 257],
-  [968, 20, 220, 303],
-  [40, 333, 286, 290],
-  [337, 348, 280, 259],
-  [620, 366, 316, 211],
-  [939, 325, 276, 285],
-  [23, 640, 304, 285],
-  [329, 675, 300, 224],
-  [640, 633, 263, 287],
-  [945, 623, 284, 305],
-  [16, 964, 322, 251],
-  [383, 936, 185, 294],
-  [619, 942, 280, 288],
-  [915, 954, 318, 272],
-]
-export const propFrames = [
-  [20, 11, 273, 308],
-  [330, 9, 278, 313],
-  [642, 8, 277, 309],
-  [965, 0, 277, 318],
-  [0, 326, 302, 306],
-  [312, 326, 299, 306],
-  [632, 326, 295, 306],
-  [937, 326, 307, 306],
-  [0, 638, 316, 300],
-  [336, 638, 256, 299],
-  [620, 686, 333, 194],
-  [1003, 637, 182, 296],
-  [6, 944, 307, 304],
-  [359, 957, 228, 286],
-  [634, 948, 301, 292],
-  [965, 970, 276, 262],
-]
+export { foodFrames, propFrames } from './atlas.js'
 const speech = [
   'Моя еда!',
   'Эй, отдай!',
@@ -53,19 +18,6 @@ const speech = [
   'Оставь хоть кусь!',
   'Полиция!',
 ]
-const frames = {
-  coasts: [
-    [0, 1, 887, 442],
-    [0, 445, 887, 441],
-    [0, 888, 887, 441],
-    [0, 1331, 887, 442],
-  ],
-  ...art,
-  food: foodFrames,
-  sprites: propFrames,
-}
-frames.tour = frames.coasts
-frames.horizons = frames.coasts
 const guestQuotes = [
   'Пирату?!',
   'Это мой обед!',
@@ -89,14 +41,6 @@ const guestQuotes = [
   'Хьюстон, пропажа!',
 ]
 const rand = (a, b) => a + Math.random() * (b - a)
-const load = (src) =>
-  new Promise((resolve, reject) => {
-    const img = new Image()
-    img.onload = () => resolve(img)
-    img.onerror = () => reject(Error('Не удалось загрузить ' + src.slice(0, 40)))
-    img.src = src
-  })
-
 function shore(z) {
   const { c, rect: r } = surface(128, 55)
   const [light, mid, dark, deep] = [
@@ -204,9 +148,10 @@ function buoy() {
 }
 
 export async function makeWorld(callbacks) {
+  await loadEngine()
   const assets = {}
   await Promise.all([
-    ...Object.keys(frames).map(async (key) => (assets[key] = await load(src(key)))),
+    ...(sliced ? [] : Object.keys(frames)).map(async (key) => (assets[key] = await load(src(key)))),
     ...['shine', 'star', 'crown'].map(async (key) => (assets[key] = await load(url(key)))),
   ])
   return new Promise((resolve) => {
@@ -244,6 +189,10 @@ export async function makeWorld(callbacks) {
         this.game.loop.sleep()
         resolve(this)
       }
+      async prepare(run) {
+        this.stream = new FlightArt(run, this.textures)
+        await this.stream.start()
+      }
       show(run) {
         this.onResize()
         this.run = run
@@ -264,6 +213,10 @@ export async function makeWorld(callbacks) {
         this.game.loop.sleep()
       }
       image(key, x, y, w, h = w, frame, angle = 0, alpha = 1) {
+        if (sliced && frame !== undefined && frames[key]) {
+          key += '-' + frame
+          frame = undefined
+        }
         let o = this.pool[this.i]
         if (!o) {
           o = this.add.image(0, 0, key)
@@ -610,6 +563,11 @@ export async function makeWorld(callbacks) {
         if (!this.run) return
         const dt = Math.min(0.06, ms / 1000)
         if (callbacks.paused()) return
+        const needed = this.stream.check()
+        if (needed) {
+          callbacks.buffer(needed)
+          return
+        }
         this.anim += dt
         callbacks.tick(dt)
         const { run, bx, s, anim } = this

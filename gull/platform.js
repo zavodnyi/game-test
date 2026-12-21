@@ -1,33 +1,32 @@
 import { fresh } from './data.js'
-import { boards, recoverCareer } from './rating.js'
+import { boards } from './rating.js'
+import { bounded, CloudSlot, guestKey, hydrate, readLocal, writeLocal } from './cloud.js'
 
-const saveKey = 'seagull:1'
 export function restore() {
   try {
-    const p = JSON.parse(localStorage.getItem(saveKey))
-    const profile = { ...fresh(), ...p }
-    if (!p?.career) profile.career = recoverCareer(profile)
-    return profile
+    return hydrate(readLocal(guestKey))
   } catch {
     return fresh()
   }
 }
 export function save(profile) {
-  try {
-    localStorage.setItem(saveKey, JSON.stringify(profile))
-    return true
-  } catch {
-    return false
-  }
+  return cloud ? cloud.save() : writeLocal(guestKey, profile)
 }
 
+export let cloud
+export async function attach(profile, onChange) {
+  if (!authorized() || !player?.getData || !player?.setData || !player.getUniqueID?.()) return
+  cloud?.close()
+  cloud = new CloudSlot(player, profile, onChange)
+  await cloud.open()
+}
 let sdk, player, board
 async function identify() {
   session = newSession()
-  player = await sdk.getPlayer({ scopes: false })
+  player = await bounded(sdk.getPlayer({ scopes: false }))
   if (sdk.leaderboards) board = sdk.leaderboards
   else {
-    const old = await sdk.getLeaderboards()
+    const old = await bounded(sdk.getLeaderboards())
     board = {
       getEntries: (...args) => old.getLeaderboardEntries(...args),
       getPlayerEntry: (key) => old.getLeaderboardPlayerEntry(key),
@@ -41,7 +40,7 @@ export const authorized = () =>
 export async function connect(onPause, onResume) {
   if (!window.YaGames) return
   try {
-    sdk = await window.YaGames.init()
+    sdk = await bounded(window.YaGames.init(), 7000)
     sdk.on?.('game_api_pause', onPause)
     sdk.on?.('game_api_resume', onResume)
     await identify()
@@ -86,7 +85,9 @@ async function publish(p, name, local, current) {
       const user = player.getUniqueID?.() || ''
       const prev = p.totalReceipt
       const floor = prev?.user === user ? prev.target : 0
-      value = Math.max(old, floor) + Math.max(0, local - (prev?.local || 0))
+      const earned = Math.max(0, local - (prev?.local || 0))
+      // A synced snapshot already includes earnings from the other device.
+      value = cloud ? Math.max(old, local, floor + earned) : Math.max(old, floor) + earned
       p.totalReceipt = { user, local, target: value }
       save(p)
     }
@@ -108,7 +109,7 @@ async function publish(p, name, local, current) {
   }
 }
 export function submit(p, name) {
-  if (!authorized() || !board) return Promise.resolve(false)
+  if (!authorized() || !board || cloud?.conflict || cloud?.state === 'offline') return Promise.resolve(false)
   const current = session
   const value = boards[name].value(p)
   if (value <= (current.sent.get(name) || 0)) return Promise.resolve(true)
