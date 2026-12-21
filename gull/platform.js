@@ -21,6 +21,9 @@ export async function attach(profile, onChange) {
   await cloud.open()
 }
 let sdk, player, board
+// Only list languages for which the entire game has localized content.
+const contentLanguages = ['ru']
+export let contentLanguage = contentLanguages[0]
 async function identify() {
   session = newSession()
   player = await bounded(sdk.getPlayer({ scopes: false }))
@@ -41,6 +44,8 @@ export async function connect(onPause, onResume) {
   if (!window.YaGames) return
   try {
     sdk = await bounded(window.YaGames.init(), 7000)
+    const requested = sdk.environment?.i18n?.lang
+    contentLanguage = contentLanguages.includes(requested) ? requested : contentLanguages[0]
     sdk.on?.('game_api_pause', onPause)
     sdk.on?.('game_api_resume', onResume)
     await identify()

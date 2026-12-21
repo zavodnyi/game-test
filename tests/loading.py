@@ -10,7 +10,12 @@ def check(page, base):
     errors = []
     page.set_default_timeout(10000)
     page.on("pageerror", lambda e: errors.append(str(e)))
-    sdk = SDK.replace('features:{', "on:(name,fn)=>window[name]=fn, features:{")
+    sdk = SDK.replace('features:{', """
+        environment:{i18n:{get lang(){
+            window.languageReadBeforeReady = !calls.includes('ready')
+            return window.requestedLanguage || 'ru'
+        }}},
+        on:(name,fn)=>window[name]=fn, features:{""")
     page.route("**/sdk.js", lambda r: r.fulfill(content_type="application/javascript",body=sdk))
     page.route("**/mascot.webp", lambda r: r.abort())
     page.goto(base + "/dist/yandex/")
@@ -20,12 +25,16 @@ def check(page, base):
     page.locator("#loading button").click()
     page.wait_for_function("() => calls.includes('ready')")
     assert page.evaluate("calls.filter(e=>e==='ready').length===1")
+    assert page.evaluate("languageReadBeforeReady && document.documentElement.lang==='ru'")
     page.add_init_script("""{
+      window.requestedLanguage = 'en'
       const guest = {guideDone:true, boosts:['guard'], sound:true, music:true}
       localStorage.setItem('seagull:1', JSON.stringify(guest))
     }""")
     page.reload()
     page.wait_for_function("()=>calls.includes('ready')")
+    assert page.evaluate("languageReadBeforeReady && document.documentElement.lang==='ru'")
+    assert 'Магазин' in page.inner_text('#home')
     page.route("**/food-15.webp", lambda r: r.abort())
     page.locator("#play").click()
     page.wait_for_selector("#toast")

@@ -23,7 +23,7 @@ export function stats(p) {
     .map(([name, value], i) => ({ name, value, i, count: p.stolen[i] || 0 }))
     .sort((a, b) => b.count - a.count)
   const legacy = p.total - p.stolen.reduce((n, count) => n + (count || 0), 0)
-  return `<div class="career-links"><button class="pixel" data-go="rating:total"><i data-icon="cup"></i> Всего очков · ${careerScore(p).toLocaleString('ru-RU')}</button><button class="pixel" data-go="rating:style"><i data-icon="shirt"></i> Стиль · ${styleScore(p)}</button></div><div class="stat"><span>Всего краж<b>${p.total}</b></span><span>Видов еды<b>${p.album.length}/${foods.length}</b></span><span>Доставок<b>${p.bank}</b></span></div>
+  return `<div class="career-links"><button class="pixel" data-go="rating:total"><i data-icon="cup"></i> Всего очков · ${careerScore(p).toLocaleString(document.documentElement.lang)}</button><button class="pixel" data-go="rating:style"><i data-icon="shirt"></i> Стиль · ${styleScore(p)}</button></div><div class="stat"><span>Всего краж<b>${p.total}</b></span><span>Видов еды<b>${p.album.length}/${foods.length}</b></span><span>Доставок<b>${p.bank}</b></span></div>
     ${legacy > 0 ? '<p class="note">Включены кражи без разбивки из первой версии (' + legacy + '). Ниже — точные счётчики с обновления.</p>' : ''}
     ${ranked[0].count ? '<p class="note">Чаще всего в клюве · ' + ranked[0].name + ' × ' + ranked[0].count + '</p>' : ''}
     <div class="album dishes">${ranked

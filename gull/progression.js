@@ -3,7 +3,7 @@ import { trails, starsEarned, goldAmount } from './rewards.js'
 import { boards, styleItems, styleScore, careerScore } from './rating.js'
 import { trailTexture } from './trails.js'
 
-const fmt = (n) => n.toLocaleString('ru-RU')
+const fmt = (n) => n.toLocaleString(document.documentElement.lang)
 const star = '<span class="star-row"><i class="lit"></i></span>'
 export function starLink(p, compact = false) {
   const count = starsEarned(p)

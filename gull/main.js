@@ -94,7 +94,7 @@ let timeout,
   newBest,
   sdkPaused = false,
   saveWarned = false
-const fmt = (n) => n.toLocaleString('ru-RU')
+const fmt = (n) => n.toLocaleString(net.contentLanguage)
 const icon = (key) => `<i data-icon="${key}"></i>`
 const cash = (n) => `<span class="cash">${icon('coin')} ${fmt(n)}</span>`
 const button = (go, label, cls = '', attrs = '') =>
@@ -118,7 +118,10 @@ const boardPromise = net
       setAudio()
     },
   )
-  .then(() => net.attach(profile, cloudChanged))
+  .then(() => {
+    document.documentElement.lang = net.contentLanguage
+    return net.attach(profile, cloudChanged)
+  })
 const loading = $('#loading')
 $('#loading-bird').append(bird(0, 2))
 function busy(message) {
@@ -919,7 +922,7 @@ function saves() {
           '</span><small>' +
           fmt(slot.profile.career.marathon + slot.profile.career.score) +
           ' очков · ' +
-          new Date(slot.at).toLocaleString('ru-RU') +
+          new Date(slot.at).toLocaleString(net.contentLanguage) +
           '</small>',
         'save-choice wide',
       )
