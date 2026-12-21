@@ -178,7 +178,7 @@ test('A revive preserves flight progress, grants three seconds of protection and
   assert.equal(f.hearts, 0)
   assert.equal(f.revive(), false)
   const finished = new Flight({ ...fresh(), endless: false })
-  finished.time = duration
+  finished.time = finished.limit
   finished.step(1 / 90, false)
   assert.equal(finished.revive(), false)
 })

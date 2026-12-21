@@ -1,5 +1,15 @@
 import { canGift } from './rewards.js'
-import { collections, heroes, variants, heroCount, setCount, firstHero } from './collections.js'
+import {
+  championById,
+  champions,
+  shopHero,
+  collections,
+  heroes,
+  variants,
+  heroCount,
+  setCount,
+  firstHero,
+} from './collections.js'
 export const foods = [
   ['Хот-дог', 25],
   ['Бургер', 35],
@@ -188,12 +198,14 @@ export const awards = [
   ['perfect', 'Неприкасаемый', 'Заверши маршрут без столкновений', 1, 80, 'shield'],
   ['taps', 'Не трогай меня!', 'Потревожь чайку в меню 7 раз', 7, 10, 'bolt'],
   ['classic', 'Коллекционер', 'Собери 18 скинов чайки', 18, 350, 'shirt'],
-  ['heroes', 'Суперстая', 'Открой 12 разных персонажей', 12, 750, 'medal'],
-  ['styles', 'Все в сборе', 'Собери все облики и варианты', skins.length, 1500, 'cup'],
+  ['heroes', 'Суперстая', 'Открой 12 героев из магазина', 12, 750, 'medal'],
+  ['styles', 'Все в сборе', 'Собери все облики из магазина', skins.length, 1500, 'cup'],
   ['album', 'Шведский стол', 'Укради все 31 блюдо', 31, 120, 'bag'],
   ['tourFinish', 'За горизонт', 'Пройди экспедицию', 1, 50, 'map'],
   ...collections.map(([name], i) => ['set' + i, name, 'Собери весь набор', 6, 300, 'relic' + (i * 6 + 5)]),
   ['museum', 'Смотритель музея', 'Собери все 36 находок', 36, 1000, 'cup'],
+  ['champions', 'Островная стая', 'Открой трёх героев за раунды', champions.length, 100, 'map'],
+  ['stars', 'Звёздный капитан', 'Получи все 60 звёзд на карте', 60, 500, 'cup'],
 ]
 export const progress = (p, key) =>
   key.startsWith('set')
@@ -201,9 +213,11 @@ export const progress = (p, key) =>
     : ({
         first: p.total,
         album: p.album.length,
-        styles: p.owned.length,
+        styles: p.owned.filter((id) => !championById(id)).length,
         classic: p.owned.filter((id) => id < firstHero).length,
         heroes: heroCount(p),
+        champions: champions.filter((c) => p.owned.includes(c.id)).length,
+        stars: p.clears.reduce((sum, c) => sum + c.stars, 0),
         museum: p.relics.length,
         best: Math.max(p.records[0]?.score || 0, p.endlessRecords[0]?.score || 0),
       }[key] ??
@@ -237,6 +251,8 @@ export function fresh() {
     records: [],
     endlessRecords: [],
     endless: true,
+    round: 1,
+    clears: [],
     sound: true,
     music: true,
     track: -1,
@@ -251,8 +267,7 @@ export function fresh() {
 // A first paid gull doubles as credit toward a first super skin. Derive
 // eligibility from ownership so it survives reloads without a reusable voucher.
 export const firstHeroCredit = (p) =>
-  !p.owned.some((i) => i >= firstHero && i !== p.gift) &&
-  p.owned.some((i) => i < firstHero && skins[i]?.[5] > 0)
+  !p.owned.some((i) => shopHero(i) && i !== p.gift) && p.owned.some((i) => i < firstHero && skins[i]?.[5] > 0)
     ? 1000
     : 0
 export const skinPrice = (p, id) => skins[id][5] - (id >= firstHero ? firstHeroCredit(p) : 0)
@@ -271,6 +286,11 @@ export function buy(p, id) {
     p.coins -= item.cost * (n + 1)
     p.upgrades[id]++
   } else if (typeof id === 'number') {
+    if (championById(id)) {
+      if (!p.owned.includes(id)) return false
+      p.skin = id
+      return true
+    }
     if (!skins[id]) return false
     if (!p.owned.includes(id)) {
       const price = skinPrice(p, id)

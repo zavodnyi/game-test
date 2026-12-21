@@ -1,4 +1,4 @@
-import { collections, setCount, firstHero, heroInfo } from './collections.js'
+import { collections, setCount, shopHero, heroInfo } from './collections.js'
 
 export const videoGold = 80
 export const videoInterval = 120
@@ -11,7 +11,7 @@ export const trails = [
 export const canEquip = (p, id) => !!trails[id] && p.airTime >= trails[id][1] * 60
 export const giftReady = (p) => p.airTime >= 3600 && p.gift == null
 export const canGift = (p, id) =>
-  giftReady(p) && id >= firstHero && heroInfo(id).variant === 0 && !p.owned.includes(id)
+  giftReady(p) && shopHero(id) && heroInfo(id).variant === 0 && !p.owned.includes(id)
 
 export function recordTime(p, seconds) {
   const before = p.airTime
@@ -25,7 +25,7 @@ export function recordTime(p, seconds) {
 export function perk(id) {
   if (id === 16) return { text: 'Груз легче на 10%', weight: 0.9 }
   if (id === 17) return { text: 'Радиус гнезда +10%', nest: 0.1 }
-  if (id >= firstHero) {
+  if (shopHero(id)) {
     const { variant } = heroInfo(id)
     if (variant === 1) return { text: 'Радиус сбора +8%', reach: 0.08 }
     if (variant === 2) return { text: '+1 сердце', heart: 1 }

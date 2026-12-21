@@ -4,6 +4,7 @@ function grid(xs, ys = xs) {
   return ys.slice(1).flatMap((b, j) => xs.slice(1).map((a, i) => [xs[i], ys[j], a - xs[i], b - ys[j]]))
 }
 export const art = {
+  champs: [32, 406, 841].flatMap((y, i) => [0, 418, 836].map((x) => [x, y, 418, [346, 386, 360][i]])),
   icons: grid([1, 316, 621, 936, 1253], [0, 326, 618, 927, 1253]),
   guests: grid([0, 317, 620, 930, 1254], [0, 319, 630, 944, 1254]),
   heroes: [
@@ -53,7 +54,7 @@ export function setupSheets() {
       window.inlineSprites[key] = URL.createObjectURL(new Blob([bytes], { type: 'image/png' }))
     }
   }
-  for (const key of [...Object.keys(art), 'food', 'coasts', 'tour']) {
+  for (const key of [...Object.keys(art), 'food', 'coasts', 'tour', 'sprites', 'map']) {
     document.documentElement.style.setProperty(
       '--' + key + '-sheet',
       'url("' + new URL(src(key), document.baseURI).href + '")',

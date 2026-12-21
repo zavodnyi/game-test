@@ -1,6 +1,6 @@
 import { trailTexture, drawTrail } from './trails.js'
 import { art, src } from './atlas.js'
-import { firstHero, heroInfo, hatOffsets } from './collections.js'
+import { championById, firstHero, heroInfo, hatOffsets } from './collections.js'
 import { bird } from './bird.js'
 import { surface, url } from './pixels.js'
 
@@ -23,7 +23,7 @@ export const foodFrames = [
   [619, 942, 280, 288],
   [915, 954, 318, 272],
 ]
-const propFrames = [
+export const propFrames = [
   [20, 11, 273, 308],
   [330, 9, 278, 313],
   [642, 8, 277, 309],
@@ -341,17 +341,17 @@ export async function makeWorld(callbacks) {
         const coast = run.route ? 'tour' : 'coasts'
         const z = run.zone,
           span = Math.max(625, w * 1.14)
-        const drift = run.endless ? run.zoneProgress : Math.min(1, (run.time - z * 20) / 20)
+        const drift = run.zoneProgress
         const backX = w / 2 + (span - w) * (0.47 - 0.94 * drift)
         this.image(coast, backX, 155, span, 310, z)
-        if ((z > 0 || run.lap) && drift < 0.055)
+        if (run.previousCoast !== null && drift < 0.055)
           this.image(
-            z ? coast : run.route ? 'coasts' : 'tour',
+            run.previousCoast >= 4 ? 'tour' : 'coasts',
             w / 2 - (span - w) * 0.47,
             155,
             span,
             310,
-            (z + 3) % 4,
+            run.previousCoast % 4,
             0,
             1 - drift / 0.055,
           )
@@ -428,7 +428,25 @@ export async function makeWorld(callbacks) {
             e.used ? pulse * 6 : 0,
           )
           if (e.used) return
-          const dim = 36 * s
+          const dim = (e.marked ? 42 : 36) * s
+          if (e.toss || e.base < 245) {
+            // A thrown snack stays visually connected to the guest below it.
+            const hand = 311 - sz * 0.56
+            for (let j = 0; j < 3; j++) {
+              const rise = (anim * 0.9 + j / 3) % 1
+              this.image(
+                'shine',
+                x - 11 * s * (1 - rise),
+                hand + (y + 18 * s - hand) * rise,
+                5 * s,
+                5 * s,
+                undefined,
+                0,
+                0.8 - rise * 0.5,
+              )
+            }
+          }
+          if (e.marked) this.image('crown', x, y - 32 * s, 28 * s, 24 * s, undefined, pulse * 7)
           const [, , fw, fh] = e.id < 15 ? foodFrames[e.id] : art.snacks[e.id - 15]
           this.image(
             e.id < 15 ? 'food' : 'snacks',
@@ -448,8 +466,8 @@ export async function makeWorld(callbacks) {
               (7 + pulse * 3) * s,
             )
           }
-          if (e.id === 30) this.text('КУБОК', x, y - 35 * s, 17 * s, '#ffec43')
-          if (e.id === 7) this.text('ПЯН-СЕ', x, y - 35 * s, 17 * s, '#ffec43')
+          if (!e.marked && e.id === 30) this.text('КУБОК', x, y - 35 * s, 17 * s, '#ffec43')
+          if (!e.marked && e.id === 7) this.text('ПЯН-СЕ', x, y - 35 * s, 17 * s, '#ffec43')
         } else if (e.kind === 'nest') {
           this.image('post', x, (y + 311) / 2, 25 * s, 311 - y)
           this.image('food', x, y + 1.6 * pulse, 66 * s, 55 * s, 15)
@@ -544,12 +562,18 @@ export async function makeWorld(callbacks) {
         this.i = 0
         this.j = 0
         this.background()
-        for (const e of run.visible) this.entity(e)
+        // At a fork the guest and the food can pass right in front of the nest post.
+        for (const e of run.visible) if (e.kind === 'nest') this.entity(e)
+        for (const e of run.visible) if (e.kind !== 'nest') this.entity(e)
         const y = run.y + Math.sin(anim * 5) * 1.6
         drawTrail(this, dt, y)
         const flap = Math.floor(anim * (run.v > 80 ? 8 : 16)) % 8
         if (run.invulnerable > 1.6 || !run.invulnerable || Math.floor(anim * 12) % 2) {
-          if (run.skin >= firstHero) {
+          const special = championById(run.skin)
+          if (special) {
+            const frame = special.frame + [0, 1, 2, 1][Math.floor(anim * (run.v > 80 ? 6 : 11)) % 4]
+            this.image('champs', bx, y, 65 * s, 52 * s, frame, run.v * 0.075)
+          } else if (run.skin >= firstHero) {
             const { index, variant } = heroInfo(run.skin)
             const a = run.v * 0.075 + Math.sin(anim * 9) * 2
             if (!run.trail)

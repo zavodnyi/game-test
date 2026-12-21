@@ -1,3 +1,4 @@
+import { champions } from './collections.js'
 import { trails, perk, canEquip, giftReady, canGift, bonusPercent } from './rewards.js'
 import { trailTexture } from './trails.js'
 import { foods, skins, skinPrice, firstHeroCredit } from './data.js'
@@ -50,6 +51,7 @@ export function museum(p) {
       .join('')}`
 }
 
+export const championArt = (c) => `<span class="champion" style="${tile('champs', c.frame)}"></span>`
 function heroArt(i, j) {
   const hat = j === 1 ? 'relic7' : j === 2 ? 'crown' : ''
   const [x, y] = hatOffsets[i]
@@ -94,7 +96,22 @@ export function wardrobe(p, section, { button, cash, tabs }) {
   if (section === 'heroes') {
     return (
       html +
-      '<p class="note">12 героев · по три облика. У капитанов и монархов есть бонусы.</p><div class="wardrobe">' +
+      '<div class="wardrobe champions">' +
+      champions
+        .map((c) => {
+          const have = p.owned.includes(c.id),
+            active = p.skin === c.id
+          const caption = active ? 'Выбран' : have ? 'Выбрать' : 'За раунд ' + c.round
+          return button(
+            'skin:' + c.id,
+            championArt(c) + c.name + '<small>' + caption + '</small>',
+            active ? 'gold' : have ? '' : 'locked',
+            !have || active ? 'disabled' : '',
+          )
+        })
+        .join('') +
+      '</div>' +
+      '<p class="note">В магазине 12 героев · по три облика. У капитанов и монархов есть бонусы.</p><div class="wardrobe">' +
       heroes
         .map((name, i) => {
           const owned = variants.filter((_, j) => p.owned.includes(heroId(i, j))).length

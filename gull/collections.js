@@ -60,5 +60,12 @@ export const hatOffsets = [
 export const firstHero = 18
 export const heroInfo = (id) => ({ index: Math.floor((id - firstHero) / 3), variant: (id - firstHero) % 3 })
 export const heroId = (index, variant = 0) => firstHero + index * 3 + variant
-export const heroCount = (p) =>
-  new Set(p.owned.filter((i) => i >= firstHero).map((i) => heroInfo(i).index)).size
+// Reserve a separate ID range for campaign prizes, outside the shop catalogue.
+export const champions = [
+  { id: 100, round: 5, name: 'Краб-пират', frame: 0 },
+  { id: 101, round: 10, name: 'Кои', frame: 3 },
+  { id: 102, round: 20, name: 'Космокит', frame: 6 },
+]
+export const championById = (id) => champions.find((c) => c.id === id)
+export const shopHero = (id) => id >= firstHero && id < firstHero + heroes.length * variants.length
+export const heroCount = (p) => new Set(p.owned.filter(shopHero).map((i) => heroInfo(i).index)).size

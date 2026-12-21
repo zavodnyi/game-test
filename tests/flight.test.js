@@ -18,8 +18,8 @@ test('Both hands-off and always diving exhaust hearts before the second zone', (
   }
 })
 test('Stealing, combos, choice of upper nest and lower food', () => {
-  const save = new Flight(fresh()),
-    risk = new Flight(fresh())
+  const save = new Flight(fresh(), () => 0.2),
+    risk = new Flight(fresh(), () => 0.2)
   for (let i = 0; i < 426; i++) {
     save.step(0.01, i < 269)
     risk.step(0.01, true)
@@ -116,15 +116,21 @@ test('A complete route is possible without upgrades or taking damage', () => {
   }
   for (const route of [0, 1])
     for (const seed of [0.01, 0.37, 0.71, 0.99]) {
-      const run = simulate(pilot, () => seed, { ...fresh(), route, endless: false })
-      assert.equal(run.time, duration)
-      assert.equal(run.zone, 3)
+      const run = new Flight({ ...fresh(), route }, () => seed)
+      while (!run.over && run.time < duration) run.step(1 / 90, pilot(run.stage, run))
+      assert.equal(run.over, false)
+      assert.equal(run.lap, 1)
+      assert.equal(run.zone, 0)
       assert.equal(run.hits, 0)
-      assert.ok(run.score >= 1000)
+      assert.ok(run.banked >= 14)
+      assert.equal(
+        run.score,
+        run.events.filter((e) => e.kind === 'bank').reduce((n, e) => n + e.points, 0),
+      )
       assert.deepEqual(
         run.events.filter((e) => e.kind === 'zone').map((e) => e.zone),
-        [1, 2, 3],
+        [1, 2, 3, 0],
       )
-      assert.equal(run.events.at(-1).kind, 'end')
+      assert.ok(run.events.some((e) => e.kind === 'lap'))
     }
 })

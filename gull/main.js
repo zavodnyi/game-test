@@ -1,3 +1,5 @@
+import { campaign, roundProgress, missionText, roundSummary, replay } from './campaign.js'
+import { rounds, frontier, completed, settleRound, goalMet } from './rounds.js'
 import {
   collect,
   bonusPercent,
@@ -10,7 +12,7 @@ import {
   videoInterval,
 } from './rewards.js'
 import { logo, paintIcons } from './pixels.js'
-import { Flight, duration } from './flight.js'
+import { Flight } from './flight.js'
 import {
   routes,
   boosts,
@@ -27,7 +29,7 @@ import { makeWorld } from './world.js'
 import { guide, train } from './guide.js'
 import { wardrobe as skinList, museum, stats } from './gallery.js'
 import { setupSheets } from './atlas.js'
-import { countTheft, relicName } from './collections.js'
+import { championById, countTheft, relicName } from './collections.js'
 import { tracks } from './music.js'
 import { sound, unlock, audio } from './sound.js'
 import * as net from './platform.js'
@@ -88,7 +90,7 @@ const button = (go, label, cls = '', attrs = '') =>
   `<button data-go="${go}" class="pixel ${cls}" ${attrs}>${label}</button>`
 const records = (endless = profile.endless) => (endless ? profile.endlessRecords : profile.records)
 const best = (endless = profile.endless) => records(endless)[0]?.score || 0
-const format = (endless) => (endless ? 'Марафон' : 'Спринт')
+const format = (endless) => (endless ? 'Марафон' : 'Раунды')
 const clock = (seconds) => Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
 let endlessBoard = profile.endless
 const submitBests = () => Promise.all([false, true].map((endless) => net.submit(best(endless), endless)))
@@ -164,6 +166,7 @@ function drawHud() {
     s.streak,
     s.score,
     s.clock,
+    s.round && s[s.round.key],
     s.coins,
     s.items.length,
   ].join('.')
@@ -178,7 +181,7 @@ function drawHud() {
     <div class="cargo">${icon('wing')}${s.light > 0 ? Math.ceil(s.light) + 'с' : ''}<span>В клюве</span> ${s.cargo} ${s.streak > 1 ? '<b>×' + s.streak + '</b>' : ''}</div>
     <div class="timer ${s.remaining <= 10 ? 'urgent' : ''}">${clock(s.clock)}</div>
   </div>
-  <div class="route"><span>${s.endless ? '№' + (s.lap * 4 + s.zone + 1) + ' · ' : ''}${zone.name} <small>· ${zone.weather}</small></span><span class="meter"><em style="width:${s.endless ? 100 * s.zoneProgress : (100 * s.time) / duration}%"></em></span>${cash(s.coins)}</div>`
+  <div class="route"><span>${s.endless ? '№' + (s.lap * 4 + s.zone + 1) + ' · ' + zone.name + ' <small>· ' + zone.weather + '</small>' : '№' + s.round.id + ' · <b class="' + (goalMet(s) ? 'met' : '') + '">' + roundProgress(s) + '</b><small> · ' + zone.name + '</small>'}</span><span class="meter"><em style="width:${s.endless ? 100 * s.zoneProgress : (100 * s.stage) / s.length}%"></em></span>${cash(s.coins)}</div>`
   const load = document.createElement('span')
   load.className = 'weight'
   load.title = 'Вес добычи'
@@ -225,7 +228,9 @@ async function start() {
   setAudio()
   drawHud()
   teach(
-    `<strong>Зажми — ныряй!</strong><span>Отпусти, чтобы взлететь</span><small>${run.endless ? 'Марафон · лети, пока есть сердца' : 'Спринт · 80 секунд'} </small>`,
+    run.round
+      ? `<strong>Раунд ${run.round.id} · ${run.round.name}</strong><span>${missionText(run.round)} и долети до финиша</span><small>Зажми, чтобы нырнуть</small>`
+      : '<strong>Зажми — ныряй!</strong><span>Отпусти, чтобы взлететь</span><small>Марафон · лети, пока есть сердца</small>',
   )
   sound('start')
 }
@@ -238,7 +243,7 @@ function dive() {
   }
   if (mode === 'ready') {
     profile.boosts = []
-    if (!run.route) profile.places = Math.max(1, profile.places)
+    if (!run.route) profile.places = Math.max(run.zone + 1, profile.places)
     store()
     mode = 'play'
     coach.hidden = true
@@ -344,6 +349,7 @@ function checkpoint() {
     date: new Date().toLocaleDateString('ru-RU'),
     zone: run.zone,
     route: run.route,
+    level: run.round?.id,
   }
   list.push(currentRecord)
   list.sort((a, b) => b.score - a.score)
@@ -356,9 +362,12 @@ function end(finished) {
   isDown = false
   coach.hidden = true
   newBest = run.score > previousBest
+  if (finished && run.round) {
+    run.victory = settleRound(profile, run)
+    run.coins += run.victory?.bonus || 0
+  }
   if (finished) {
     profile.finish++
-    if (run.route) profile.tourFinish++
     if (!run.hits) profile.perfect++
     sound('win')
   }
@@ -488,7 +497,7 @@ function modeButtons(endless, cmd) {
       .map((flag) =>
         button(
           cmd + ':' + Number(flag),
-          flag ? 'Марафон' : 'Спринт · 80 с',
+          flag ? 'Марафон' : 'Раунды',
           flag === endless ? 'gold' : '',
           'aria-pressed="' + (flag === endless) + '"',
         ),
@@ -528,7 +537,9 @@ function scores() {
       .map((r, i) =>
         listing(
           '<b>' + (i + 1) + '</b>',
-          routes[r.route || 0][r.zone].name,
+          r.level
+            ? '№' + r.level + ' · ' + rounds[r.level - 1].name
+            : (endlessBoard ? '' : 'Спринт · ') + routes[r.route || 0][r.zone].name,
           r.date + ' · ' + r.time + ' с',
           `<span class="points">${fmt(r.score)}</span>`,
         ),
@@ -574,7 +585,7 @@ function help() {
       [
         'cup',
         'Сдавай в гнездо',
-        'Поднимись к птенцам за очками и монетами или лети ниже за следующей порцией. Часть монет за первое гнездо получишь при второй доставке.',
+        'Поднимись к птенцам за очками и монетами или лети ниже за следующей порцией. В марафоне дают одну монету за каждые 14 очков, в раундах — за 40. Часть первой крупной выплаты получишь при второй доставке.',
       ],
       [
         'heart',
@@ -589,8 +600,8 @@ function help() {
       ['shield', 'Подбирай бонусы', 'Круг защитит от удара, а перо уберёт вес добычи на 9 секунд.'],
       [
         'coin',
-        'Марафон и спринт',
-        'В марафоне лети, пока есть сердца. Каждые четыре берега начинается новый круг, темп растёт. Спринт длится 80 секунд. Сменить режим и стартовый берег можно на карте.',
+        'Марафон и раунды',
+        'В марафоне лети, пока есть сердца. Каждые четыре берега начинается новый круг, темп растёт. В раундах выполни задание и долети до финиша. Первая победа даёт 100 монет. За раунды 5, 10 и 20 получишь героев.',
       ],
     ]
       .map((a) => listing(icon(a[0]), a[1], a[2], ''))
@@ -673,12 +684,12 @@ function music() {
   )
 }
 function map() {
+  if (!profile.endless)
+    return modeButtons(false, 'mode') + campaign(profile, +section || frontier(profile), { button, cash })
   return (
     modeButtons(profile.endless, 'mode') +
     '<p class="note">' +
-    (profile.endless
-      ? 'Без финиша. Лети, пока есть сердца. Маршруты чередуются, скорость растёт. Выбери первый.'
-      : 'Четыре берега за 80 секунд. Выбери маршрут.') +
+    'Лети, пока есть сердца. Маршруты чередуются, скорость растёт. Выбери первый.' +
     '</p>' +
     routes
       .map((r, i) =>
@@ -709,11 +720,12 @@ function results() {
   return `<div class="result">
     <div class="big">${icon('cup')} ${fmt(run.score)}</div>
     <p>${newBest ? 'Новый рекорд!' : run.score ? 'Рекорд · ' + fmt(best()) : 'Взлетай к гнёздам с едой, чтобы получить очки'}</p>
+    ${roundSummary(run, profile, { button, cash })}
     <div class="stat"><button type="button" data-go="stats" title="Статистика за всё время">Кражи <b>${run.count}</b></button><span>Комбо <b>×${run.longest}</b></span><span>Гнёзда <b>${run.banked}</b></span></div>
     <p>${run.endless ? 'Круг ' + (run.lap + 1) + ' · ' : ''}${run.area.name} · ${clock(Math.floor(run.time))} · +${cash(run.coins)}</p>
     ${run.find !== null ? '<p>' + icon('relic' + run.find) + ' ' + relicName(run.find) + (run.foundCount > 1 ? ' · Всего ' + run.foundCount : '') + '</p>' : ''}
     ${run.canRevive && net.hasVideo() ? button('video:revive', icon('play') + 'Продолжить за рекламу · 2 ' + icon('heart'), 'wide reward') : ''}
-    ${button('start', 'Ещё раз', 'gold wide')}
+    ${replay(run, button)}
     ${hourLink()}
     ${videoOffer(true)}
     <div class="actions">${button('home', 'Меню')}${button('shop', 'Магазин')}${button('awards', 'Награды' + (pending(profile) ? '!' : ''))}</div>
@@ -722,10 +734,11 @@ function results() {
 function pausePanel() {
   return `<div class="paused">
     <p>${format(run.endless)} · ${run.area.name} · ${clock(run.clock)}</p>
+    ${run.round ? '<p>' + missionText(run.round) + ' · ' + roundProgress(run) + '</p>' : ''}
     ${button('resume', 'Продолжить', 'gold wide')}
     ${button('sound', icon(profile.sound ? 'sound' : 'mute') + 'Эффекты', 'wide', 'aria-label="Звук"')}
     ${button('music', icon('music') + 'Музыка', 'wide')}
-    ${beforePause === 'ready' ? button('home', 'В меню', 'wide') : button('end', 'Завершить вылет', 'wide') + '<small>Зачтутся очки из гнёзд</small>'}
+    ${beforePause === 'ready' ? (run.round ? button('levels', 'К карте', 'wide') : button('home', 'В меню', 'wide')) : button('end', 'Завершить вылет', 'wide') + '<small>Зачтутся очки из гнёзд</small>'}
   </div>`
 }
 const headings = {
@@ -765,14 +778,23 @@ function open(page, tab = '', keep = false) {
       board: net.online() ? 'world' : 'local',
     }[sheet] ||
     ''
-  const title =
-    (section === 'log' ? 'Статистика' : section === 'relics' ? 'Альбом' : headings[sheet]) ||
-    (!run.endless && run.hearts && run.time >= duration ? 'Финиш!' : 'Итоги вылета')
+  const showMap = page === 'map' && !profile.endless
+  const title = showMap
+    ? 'Карта · ' + completed(profile) + '/' + rounds.length
+    : (section === 'log' ? 'Статистика' : section === 'relics' ? 'Альбом' : headings[sheet]) ||
+      (run.victory
+        ? run.round.id === rounds.length
+          ? 'Карта пройдена!'
+          : 'Раунд ' + run.round.id + ' пройден!'
+        : run.round && run.time >= run.limit
+          ? 'Цель не достигнута'
+          : 'Итоги вылета')
   $('#toast').hidden = true
-  panel.innerHTML = `<header><h2 id="heading">${title}</h2>${['shop', 'skins', 'awards'].includes(sheet) ? cash(profile.coins) : ''}
+  panel.innerHTML = `<header><h2 id="heading">${title}</h2>${showMap ? '<span class="star-total"><span class="star-row"><i class="lit"></i></span> ' + progress(profile, 'stars') + '/' + rounds.length * 3 + '</span>' : ''}${['shop', 'skins', 'awards'].includes(sheet) ? cash(profile.coins) : ''}
     ${button('close', icon('close'), 'square', 'aria-label="Закрыть"')}</header>
     <div class="contents">${renderers[page]()}</div><div id="notice" hidden></div>`
   paintIcons(panel)
+  panel.classList.toggle('campaign', showMap)
   panel.classList.toggle('compact', ['result', 'pause'].includes(sheet))
   if (!panel.open) panel.showModal()
   $('.contents').scrollTop = top
@@ -801,6 +823,29 @@ async function action(go, el) {
       break
     case 'stats':
       open('awards', 'log')
+      break
+    case 'levels':
+      if (mode === 'end' || mode === 'paused') menu()
+      profile.endless = false
+      store()
+      open('map')
+      break
+    case 'island':
+      if (rounds[+arg - 1] && sheet === 'map') open('map', arg, true)
+      break
+    case 'playRound':
+      if (!rounds[+arg - 1] || +arg > frontier(profile)) return
+      profile.endless = false
+      profile.round = +arg
+      store()
+      start()
+      break
+    case 'wear':
+      if (sheet === 'result' && run.victory?.champion?.id === +arg && buy(profile, +arg)) {
+        store()
+        open('result', '', true)
+        sound('buy')
+      }
       break
     case 'mode':
       profile.endless = arg === '1'
@@ -854,6 +899,10 @@ async function action(go, el) {
       store()
       break
     case 'start':
+      if (mode === 'home' && !panel.open) {
+        profile.endless = true
+        store()
+      }
       start()
       break
     case 'home':
@@ -920,7 +969,7 @@ async function action(go, el) {
         open(sheet, section, true)
         notify(
           cmd === 'skin'
-            ? 'Выбран скин «' + skins[arg][0] + '»'
+            ? 'Выбран скин «' + (championById(+arg)?.name ?? skins[arg][0]) + '»'
             : section === 'boost'
               ? 'Готово к следующему вылету!'
               : 'Улучшение куплено!',
@@ -969,7 +1018,7 @@ window.addEventListener('keydown', (e) => {
   e.preventDefault()
   if (e.repeat) return
   unlock()
-  if (mode === 'home') start()
+  if (mode === 'home') action('start')
   else dive()
 })
 window.addEventListener('keyup', (e) => {

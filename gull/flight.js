@@ -1,3 +1,4 @@
+import { roundFor, goalMet } from './rounds.js'
 import { perk, canEquip } from './rewards.js'
 import { foods, routes } from './data.js'
 import { chooseRelic } from './collections.js'
@@ -14,73 +15,150 @@ const distance = (t) => {
 }
 const clamp = (n, min, max) => Math.max(min, Math.min(n, max))
 
-// Generate a course in time coordinates so portrait and desktop have identical
-// reaction windows. Each fork offers a high deposit OR another low pickup.
-export function route(rng = Math.random, profile = { route: 0, relics: [] }, lap = 0) {
-  const events = []
-  const tour = profile.route === 1
-  const offset = duration * lap
-  let previousGuest = -1
-  let nextInverted = tour ? 2 + Math.floor(rng() * 2) : 3
-  function guest() {
-    let visitor = Math.floor(rng() * 12)
-    if (visitor === previousGuest) visitor = (visitor + 1) % 12
-    previousGuest = visitor
-    return visitor
+// Each shape is a succession of heights. Pick from a shuffled bag, then vary
+// the horizontal spacing, altitude and entry time within the free lane.
+const paths = [
+  [225, 185, 145],
+  [144, 177, 214],
+  [216, 170, 146, 170],
+  [166, 207, 166],
+  [185, 145, 185, 145],
+  [150, 150, 150],
+  [214, 185, 185, 145],
+  [182, 212, 182, 151],
+  [202, 156, 202],
+  [220, 189, 159, 130],
+  [149, 183, 213, 183],
+  [180, 180, 180],
+]
+function draw(bag, values, rng, last) {
+  if (!bag.length) bag.push(...values)
+  let index = Math.floor(rng() * bag.length)
+  if (bag[index] === last) index = (index + 1) % bag.length
+  return bag.splice(index, 1)[0]
+}
+const allGuests = Array.from({ length: 12 }, (_, i) => i)
+const pathIds = paths.map((_, i) => i)
+const range = (rng, low, high) => low + rng() * (high - low)
+const areaAt = (round, t) => round.coasts[round.breaks.findLastIndex((start) => t >= start)]
+
+// Times are measured on the course so portrait and desktop have the same
+// reaction windows. The high nest competes with a theft at the same fork.
+export function route(rng = Math.random, profile = { route: 0, relics: [] }, lap = 0, history = {}) {
+  const events = [],
+    round = roundFor(profile)
+  const blocks = round?.blocks ?? 16
+  const offset = lap * duration
+  const add = (at, kind, y, info = {}) => {
+    const event = { at: at + offset, kind, y, base: y, atX: distance(at + offset), ...info }
+    events.push(event)
+    return event
   }
-  const add = (at, kind, y, info = {}) =>
-    events.push({ at: at + offset, kind, y, base: y, atX: distance(at + offset), ...info })
   const pick = (a) => a[Math.floor(rng() * a.length)]
-  for (let i = 0; i < 16; i++) {
-    const z = i >> 2,
-      area = routes[profile.route][z],
-      t = 5 * i
-    const food = (dt, id = pick(area.food)) => add(t + dt, 'food', 260, { id, person: guest() })
-    const bottom = (dt, type = pick(area.low)) => add(t + dt, type, 230)
-    const top = (dt, type = pick(area.high)) => add(t + dt, type, 90 + rng() * 15)
-    const nest = (dt = 3.98) => add(t + dt, 'nest', 107 + rng() * 12)
-    if (i === 0 && !lap) {
-      food(1, tour ? 15 : 0)
-      top(1.65, 'balloon')
-      food(2.35, tour ? 19 : 1)
+  const random = (min, max) => range(rng, min, max)
+  const cast = round?.cast ?? allGuests
+  const guests = [],
+    shapes = []
+  let nextInverted = pick([2, 3])
+  const bonusBlocks = new Set()
+  for (let i = 0; i < blocks; i += 4) bonusBlocks.add(Math.min(blocks - 1, i + pick([1, 2, 3])))
+  const freeBlocks = Array.from({ length: blocks - 1 }, (_, i) => i + 1).filter((i) => !bonusBlocks.has(i))
+  // Shorter rounds have a proportionately lower chance of a rare find.
+  const relicBlock = rng() < (0.58 * blocks) / 16 ? pick(freeBlocks) : -1
+  for (let i = 0; i < blocks; i++) {
+    const t = i * 5
+    const location = round ? areaAt(round, t) : profile.route * 4 + (i >> 2)
+    const area = routes[Math.floor(location / 4)][location % 4]
+    const tier = round ? Math.min(3, Math.floor((i / blocks) * 2.25 + (round.id - 1) * 0.072)) : i >> 2
+    const opening = i === 0 && !lap
+    const inverted = i === nextInverted
+    if (inverted) nextInverted += pick([2, 3, 4])
+    const isMarked = round?.key === 'marked'
+    const mainDish = round?.menu[0]
+    const food = (dt, band, id, marked = false) => {
+      const person = draw(guests, cast, rng, history.person)
+      history.person = person
+      const value = id ?? pick(round && rng() < 0.6 ? round.menu : area.food)
+      // Beachgoers can hold food low, lift it, or toss it in the air.
+      const y = band === 0 ? random(248, 267) : band === 1 ? random(220, 241) : random(183, 212)
+      add(t + dt, 'food', y, {
+        id: value,
+        person,
+        toss: band === 2,
+        marked: marked || (isMarked && value === mainDish),
+      })
+    }
+    const hazard = (choices) =>
+      round && choices.includes(round.signature) && rng() < 0.62 ? round.signature : pick(choices)
+    const top = (dt) => add(t + dt, hazard(area.high), random(90, 105))
+    const bottom = (dt) => add(t + dt, hazard(area.low), 230)
+    const paired = tier === 3 && !inverted && !opening
+    const middle =
+      (!round ? lap > 0 : round.id >= 8) &&
+      !paired &&
+      !inverted &&
+      !opening &&
+      !bonusBlocks.has(i) &&
+      relicBlock !== i &&
+      rng() < (round?.id / 40 || Math.min(0.85, 0.25 + 0.12 * lap))
+    if (opening) {
+      const first = !round && !profile.total
+      food(random(0.91, 1.08), 0, first ? (profile.route ? 15 : 0) : isMarked ? mainDish : round?.menu[0])
+      add(1.65, 'balloon', random(90, 104))
+      food(random(2.22, 2.44), 0, first ? (profile.route ? 19 : 1) : round?.menu[1])
+    } else if (inverted) {
+      top(0.52).inverted = true
+      food(random(0.78, 0.97), 0, isMarked ? mainDish : undefined)
+      bottom(2.1)
+      top(random(3.13, 3.27))
+      if (tier >= 2) add(t + 2.1, 'wire', 92)
     } else {
-      // The first hazard after a fork leaves time to change lanes.
-      const inverted = i === nextInverted
-      if (inverted) nextInverted += tour ? 2 + Math.floor(rng() * 3) : 3
-      if (inverted) {
-        top(0.52)
-        food(0.88)
-        bottom(2.1)
-        top(3.2)
-      } else {
-        bottom(0.45, i === 1 ? (tour ? 'buoy' : 'umbrella') : undefined)
-        food(1.6)
-        top(2.06)
-        food(2.78)
-      }
-      // A low passage remains clear under these extra mid-altitude drones.
-      // Keep them away from the simultaneous high/low obstacles in the last zone.
-      if (lap && z < 3 && !inverted && i % 4 !== 2 && rng() < Math.min(0.85, 0.25 + 0.12 * lap))
-        add(t + 1.6, 'drone', 162)
-      if (z >= 1 && !inverted) add(t + 0.5, 'drone', z === 1 ? 73 : 93)
-      if (z >= 2 && inverted) add(t + 2.1, 'wire', 92)
-      if (z === 3 && !inverted) add(t + 2.12, 'ball', 251)
+      bottom(0.45)
+      const markedFirst = isMarked && (!paired || i % 2 === 0)
+      food(
+        random(1.5, 1.7),
+        paired ? 2 : middle || markedFirst ? 0 : pick([0, 0, 1]),
+        markedFirst ? mainDish : undefined,
+      )
+      top(2.06)
+      food(
+        random(2.67, 2.87),
+        !markedFirst || middle ? 0 : pick([0, 1, 2]),
+        isMarked && !markedFirst ? mainDish : undefined,
+      )
+      if (tier >= 1) add(t + 0.5, 'drone', tier === 1 ? 73 : 93)
+      if (paired) add(t + 2.12, 'ball', 251)
+      if (middle) add(t + 1.6, 'drone', 162)
     }
-    if (i % 4 === 2) add(t + 1.14, z % 2 ? 'shield' : 'feather', 168)
-    if (i === 15) {
-      nest(4.34)
-      continue
+    if (bonusBlocks.has(i)) add(t + random(1.02, 1.21), pick(['shield', 'feather']), random(150, 185))
+    if (i === relicBlock)
+      add(t + random(1.04, 1.24), 'relic', random(151, 187), { id: chooseRelic(profile, rng) })
+    const finish = i === blocks - 1
+    const fork = finish ? 4.35 : random(3.9, 4.11)
+    add(t + fork, 'nest', random(96, 128))
+    if (!finish) {
+      const legendary = !round && (i === 8 || rng() < 0.045)
+      const dish = legendary ? (profile.route ? 30 : 7) : undefined
+      food(fork + random(-0.12, 0.13), pick([0, 0, 1, 2]), dish)
     }
-    nest()
-    food(3.98, i === 8 || rng() < 0.045 ? (tour ? 30 : 7) : pick(area.food))
-    for (const [j, y] of (i || lap ? [205, 165, 136] : [205]).entries()) add(t + 3.12 + j * 0.23, 'coin', y)
+    const path = draw(shapes, pathIds, rng, history.path)
+    history.path = path
+    const early =
+      !opening && !paired && !inverted && !middle && !bonusBlocks.has(i) && i !== relicBlock && rng() < 0.45
+    const line = paths[path]
+    const spacing = early ? random(0.25, 0.33) : random(0.17, 0.205)
+    const start = early ? random(1.03, 1.18) : random(3.02, 3.12)
+    const lift = random(-11, 11)
+    // Keep silhouettes clear of food, the low ball and the last overhead hazard.
+    for (const [j, ht] of line.entries()) {
+      const at = start + j * spacing
+      const minHeight = inverted && at < 3.51 ? 173 : early ? 154 : 121
+      const maxHeight = early ? 198 : at > 3.48 ? 163 : 224
+      const y = clamp(ht + lift, minHeight, maxHeight)
+      add(t + at, 'coin', y, { path })
+    }
   }
-  if (!lap) add(0.46, 'coin', 219)
-  // At most one rare find per circuit, always in an open gap.
-  if (rng() < 0.58) {
-    const block = pick([1, 3, 4, 5, 7, 8, 9, 11, 12, 13, 15])
-    add(block * 5 + 1.23, 'relic', 140 + rng() * 54, { id: chooseRelic(profile, rng) })
-  }
+  if (!lap) add(random(0.38, 0.51), 'coin', random(200, 224))
   return events.sort((a, b) => a.at - b.at)
 }
 
@@ -107,15 +185,26 @@ export function hazardBox(e) {
 
 export class Flight {
   constructor(profile, rng = Math.random) {
-    this.route = profile.route
-    this.endless = profile.endless
+    this.round = roundFor(profile)
+    this.endless = !this.round
+    this.length = this.round ? this.round.blocks * 5 : duration
+    this.limit = this.round ? this.length / this.round.pace : Infinity
+    const location = this.round?.coasts[0] ?? profile.route * 4
+    this.route = Math.floor(location / 4)
+    this.zone = location % 4
+    this.previousCoast = null
+    this.segment = 0
+    this.marked = 0
+    this.delivered = 0
+    this.airCoins = 0
     this.stage = 0
     this.lap = 0
     this.generated = 0
-    this.pace = 1
+    this.pace = this.round?.pace ?? 1
     this.foundCount = 0
-    this.course = route(rng, profile)
-    this.nextCourse = () => route(rng, { ...profile, route: 1 - this.route }, ++this.generated)
+    const history = {}
+    this.course = route(rng, profile, 0, history)
+    this.nextCourse = () => route(rng, { ...profile, route: 1 - this.route }, ++this.generated, history)
     this.revived = false
     this.light = 0
     this.find = null
@@ -130,7 +219,6 @@ export class Flight {
     this.time = 0
     this.y = 151
     this.v = 0
-    this.zone = 0
     this.score = 0
     this.cargo = 0
     this.items = []
@@ -150,7 +238,7 @@ export class Flight {
     return routes[this.route][this.zone]
   }
   get canRevive() {
-    return this.over && !this.revived && !this.hearts && (this.endless || this.time < duration)
+    return this.over && !this.revived && !this.hearts && this.time < this.limit
   }
   revive() {
     if (!this.canRevive) return false
@@ -168,13 +256,15 @@ export class Flight {
       : Math.min(7, this.items.length) * (1 - 0.2 * this.levels.wings) * (this.perk.weight || 1)
   }
   get remaining() {
-    return this.endless ? Infinity : Math.ceil(duration - this.time)
+    return Math.ceil(this.limit - this.time)
   }
   get clock() {
     return this.endless ? Math.floor(this.time) : this.remaining
   }
   get zoneProgress() {
-    return (this.stage % zoneTime) / zoneTime
+    if (!this.round) return (this.stage % zoneTime) / zoneTime
+    const start = this.round.breaks[this.segment]
+    return (this.stage - start) / ((this.round.breaks[this.segment + 1] ?? this.length) - start)
   }
   position() {
     const pos = distance(this.stage)
@@ -187,7 +277,7 @@ export class Flight {
       if (e.kind === 'lantern') e.y = e.base + Math.sin(t * 0.6) * 26
       if (e.kind === 'ball') e.y = 274 - 80 * Math.abs(Math.sin(t * 0.75))
       if (['drone', 'kite', 'balloon'].includes(e.kind)) e.y = e.base + Math.sin(t) * 18
-      if (e.kind === 'food' || e.kind === 'nest') e.y = e.base + Math.sin(t * 1.35) * 4
+      if (e.kind === 'food' || e.kind === 'nest') e.y = e.base + Math.sin(t * 1.35) * (e.toss ? 13 : 4)
     }
   }
   take(e) {
@@ -198,6 +288,7 @@ export class Flight {
       this.longest = Math.max(this.streak, this.longest)
       this.items.push(e.id)
       this.count++
+      if (e.marked) this.marked++
       const points = foods[e.id][1] * this.streak
       this.cargo += points
       this.events.push({ kind: 'steal', id: e.id, combo: this.streak, points, e })
@@ -211,11 +302,13 @@ export class Flight {
       this.events.push({ kind: e.kind, e })
     } else if (e.kind === 'coin') {
       this.coins++
+      this.airCoins++
       this.events.push({ kind: 'coin', e })
     } else if (e.kind === 'nest') {
       // A portion of the easy opening pair pays as a second-delivery bonus,
       // so restarting immediately is slower than playing past the first nest.
-      const reward = Math.ceil(this.cargo / 14)
+      // A first campaign victory also pays 100 gold. Keep replay income in check.
+      const reward = Math.ceil(this.cargo / (this.round ? 40 : 14))
       const deferred = e.at < 5 && this.banked === 0 ? Math.max(0, reward - 3) : 0
       const base = reward + this.deliveryBonus - deferred
       this.deliveryBonus = deferred
@@ -223,6 +316,7 @@ export class Flight {
       this.goldLeft -= extra
       const coins = base + extra
       this.banked++
+      this.delivered += this.items.length
       this.score += this.cargo
       this.coins += coins
       this.events.push({ kind: 'bank', points: this.cargo, n: this.items.length, coins, e })
@@ -247,10 +341,16 @@ export class Flight {
   }
   step(dt, down) {
     if (this.over) return
-    this.time = this.endless ? this.time + dt : Math.min(duration, this.time + dt)
+    this.time = Math.min(this.limit, this.time + dt)
     // Each new shore shortens the reaction window, with a playable upper limit.
-    this.pace = this.endless ? 1 + 0.48 * (1 - Math.exp(-Math.max(0, this.time - duration) / 145)) : 1
-    this.stage = this.endless ? this.stage + dt * this.pace : this.time
+    this.pace = this.endless
+      ? 1 + 0.48 * (1 - Math.exp(-Math.max(0, this.time - duration) / 145))
+      : this.round.pace
+    this.stage = this.endless
+      ? this.stage + dt * this.pace
+      : this.time >= this.limit
+        ? this.length
+        : this.time * this.pace
     if (this.endless) {
       const boundary = (this.lap + 1) * duration
       if (this.generated === this.lap && this.stage >= boundary - 6) {
@@ -259,19 +359,27 @@ export class Flight {
       if (this.stage >= boundary) {
         this.events.push({ kind: 'lap', route: this.route })
         this.lap++
-        this.route = 1 - this.route
         // Discard the completed circuit, preserving sprites as they scroll off the left edge.
         this.course = this.course.filter((e) => e.atX >= this.scroll - 260)
       }
     }
     this.light = Math.max(0, this.light - dt)
     this.invulnerable = Math.max(0, this.invulnerable - dt)
-    const zone = this.endless
-      ? Math.floor(this.stage / zoneTime) % 4
-      : Math.min(3, Math.floor(this.time / zoneTime))
-    if (zone !== this.zone) {
-      this.zone = zone
-      this.events.push({ kind: 'zone', zone, route: this.route })
+    const segment = this.round
+      ? this.round.breaks.findLastIndex((t) => this.stage >= t)
+      : Math.floor(this.stage / zoneTime)
+    if (segment !== this.segment) {
+      this.previousCoast = this.route * 4 + this.zone
+      this.segment = segment
+      if (this.round) {
+        const coast = this.round.coasts[segment]
+        this.route = Math.floor(coast / 4)
+        this.zone = coast % 4
+      } else {
+        this.zone = segment % 4
+        if (!this.zone) this.route = 1 - this.route
+      }
+      this.events.push({ kind: 'zone', zone: this.zone, route: this.route })
     }
     // Keep the full dive and climb possible as the course accelerates.
     dt *= this.pace
@@ -301,9 +409,9 @@ export class Flight {
         if (Math.abs(e.x) < width + 10 && this.y >= top - 8 && this.y <= bottom + 8) this.take(e)
       }
     }
-    if (this.hearts === 0 || (!this.endless && this.time >= duration)) {
+    if (this.hearts === 0 || this.time >= this.limit) {
       this.over = true
-      this.events.push({ kind: 'end', finished: this.hearts > 0 })
+      this.events.push({ kind: 'end', finished: this.hearts > 0 && goalMet(this) })
     }
   }
 }

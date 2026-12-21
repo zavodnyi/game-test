@@ -165,7 +165,7 @@ def verify(p, base):
     assert p.locator('#hud [data-icon=shield]').count() == 1
     p.touchscreen.tap(155, 355)
     assert state()['boosts'] == []
-    p.wait_for_selector('.result',timeout=27000)
+    p.wait_for_selector('.result',timeout=40000)
     assert state()['endlessRecords'][0]['score'] == 95
     assert len(state()['endlessRecords'])==1 and not state()['records']
     assert state()['videoWait']==0
@@ -232,22 +232,28 @@ def verify(p, base):
     click('close')
     click('map')
     click('mode:0')
-    click('route:1')
-    click('start')
+    assert p.locator('.island').count()==20 and p.locator('.island.locked').count()==19
+    assert 'В разработке' in p.inner_text('.uncharted')
+    click('island:5')
+    assert 'Краб-пират' in p.inner_text('.prize')
+    assert p.locator('[data-go="playRound:5"]').is_disabled()
+    click('island:1')
+    assert '130' in p.inner_text('.prize')
+    click('playRound:1')
     p.wait_for_selector('#coach')
-    assert 'Пиратский залив' in p.inner_text('#hud')
-    assert p.inner_text('.timer')=='1:20'
+    assert 'Доставки' in p.inner_text('#hud')
+    assert p.inner_text('.timer')=='0:35'
     assert p.locator('.hearts [data-icon=heart]').count()==4
     assert state()['airTime']==3598
     p.keyboard.down('Space')
-    p.wait_for_function("() => document.querySelector('.cargo').innerText.includes('150')")
+    p.wait_for_function("() => document.querySelector('.cargo').innerText.includes('95')")
     p.keyboard.up('Space')
-    assert state()['stolen'][15]==1
-    p.wait_for_function("() => document.querySelector('.score').innerText.includes('150')")
+    assert state()['stolen'][0]==2
+    p.wait_for_function("() => document.querySelector('.score').innerText.includes('95')")
     click('pause')
     click('end')
-    assert ['score',150] in p.evaluate('calls')
-    assert state()['records'][0]['score']==150 and state()['endlessRecords'][0]['score']==95
+    assert ['score',95] in p.evaluate('calls')
+    assert state()['records'][0]['score']==95 and state()['endlessRecords'][0]['score']==95
     assert state()['airTime']>=3600
     before=state()['coins']
     click('journey')
@@ -260,17 +266,24 @@ def verify(p, base):
     click('close')
     click('home')
     click('stats')
-    assert '× 1' in p.inner_text('[data-food="15"]')
+    assert '× 2' in p.inner_text('[data-food="0"]')
+    assert state()['clears']==[]
     click('close')
     click('map')
+    click('mode:1')
+    click('route:1')
+    assert state()['route']==1
     click('route:0')
-    print('Passed expedition, new food, super skin purchase and persistent counters')
+    print('Passed round preview, round score, super skin purchase and persistent counters')
     # Only the single packed HTML response is allowed.
     p.route('**/*',lambda r: r.continue_() if r.request.url == base+'/dist/chaika.html' else r.abort())
     p.goto(base+'/dist/chaika.html')
     p.context.set_offline(True)
     assert p.evaluate('''() => Array.from(document.querySelectorAll('nav i')).every(
         element=>getComputedStyle(element).backgroundImage !== 'none')''')
+    click('levels')
+    assert p.evaluate("() => getComputedStyle(document.querySelector('.archipelago')).backgroundImage.startsWith('url(\"blob:')")
+    click('close')
     click('album')
     assert p.evaluate('''() => getComputedStyle(document.querySelector('.collection i')).backgroundImage!=='none' ''')
     click('close')
@@ -281,10 +294,97 @@ def verify(p, base):
     p.wait_for_selector('#coach')
     p.mouse.move(160, 320)
     p.mouse.down()
-    p.wait_for_function("() => document.querySelector('.cargo').innerText.includes('25')")
+    p.wait_for_function("() => JSON.parse(localStorage.getItem('seagull:1')).total>4")
     p.mouse.up()
     assert not errors, errors
     print('Passed self-contained HTML and mouse input')
+
+
+
+def verify_campaign(p, base):
+    errors = []
+    p.on('pageerror', lambda e: errors.append(str(e)))
+    p.set_default_timeout(7000)
+    click = lambda action: p.locator('[data-go="'+action+'"]:visible').last.click()
+    state = lambda: json.loads(p.evaluate("localStorage.getItem('seagull:1')"))
+
+    # Attach a test-only controller to the copy served in this page. Advance
+    # ordinary ticks with the button held/released. No score or state edits.
+    driver = Path('tests/pilot.js').read_text() + """
+    window.simulateFlight = () => {
+      dive()
+      flyCourse(run, down => { isDown = down; tick(1/90) })
+      return {collected: run.airCoins, coins: run.coins, bonus: run.victory?.bonus}
+    }
+    """
+    def drive(route):
+        response = route.fetch()
+        route.fulfill(response=response, body=response.text()+'\n'+driver)
+    p.route('**/gull/main.js', drive)
+    p.route('**/sdk.js', lambda r: r.fulfill(content_type='application/javascript', body=SDK))
+
+    # Previous saves have no "clears" or "round" key.
+    p.add_init_script("""if(!localStorage.getItem('seagull:1')){
+        const old={music:false,sound:false,endless:false,records:[{score:777,route:1,zone:2,time:48,date:'02.05'}]}
+        localStorage.setItem('seagull:1',JSON.stringify(old))
+    }""")
+    p.goto(base+'/dist/yandex/')
+    p.wait_for_function("() => calls.includes('ready')")
+    click('board')
+    click('tab:local')
+    assert 'Спринт' in p.inner_text('.contents') and '777' in p.inner_text('.contents')
+    click('close')
+    click('levels')
+    click('playRound:1')
+    click('skip')
+    prizes={5:100,10:101,20:102}
+    for level in range(1,21):
+        if level>1:
+            click('playRound:'+str(level))
+        for attempt in range(6):
+            p.wait_for_selector('#coach')
+            assert 'Раунд '+str(level)+' ·' in p.inner_text('#coach')
+            before=state()['coins']
+            result=p.evaluate('simulateFlight()')
+            assert state()['coins']==before+result['coins']
+            if 'bonus' in result and result['bonus']:
+                break
+            assert len(state()['clears'])==level-1
+            click('start')
+        assert result.get('bonus')==100 and result['collected']>0, (level, result)
+        assert len(state()['clears'])==level
+        assert p.locator('.verdict i.lit').count() in [1,2,3]
+        if level in prizes:
+            prize=prizes[level]
+            assert state()['owned'].count(prize)==1
+            click('wear:'+str(prize))
+            assert state()['skin']==prize and state()['coins']==before+result['coins']
+        if level==5:
+            click('start')
+            p.wait_for_selector('#coach')
+            assert p.evaluate('simulateFlight()')['bonus']==0
+            assert len(state()['clears'])==5 and state()['owned'].count(100)==1
+        if level==10:
+            p.set_viewport_size(dict(width=375,height=812))
+    assert 'Карта пройдена' in p.inner_text('#heading')
+    assert not p.locator('[data-go="playRound:21"]').count()
+    p.reload()
+    p.wait_for_function("() => calls.includes('ready')")
+    click('levels')
+    assert p.locator('.island.cleared').count()==20
+    assert 'В разработке' in p.inner_text('.uncharted')
+    click('close')
+    click('skins')
+    assert p.locator('.champions button').count()==3
+    click('skin:101')
+    assert state()['skin']==101
+    click('close')
+    click('start')
+    p.wait_for_selector('#coach')
+    assert state()['endless'] and p.inner_text('.timer')=='0:00'
+    assert not errors, errors
+    print('Passed campaign, 20 victories, hero unlocks, repeat, save migration, reload and return to marathon')
+
 
 
 if __name__=='__main__':
@@ -295,5 +395,6 @@ if __name__=='__main__':
         threading.Thread(target=server.serve_forever,daemon=True).start()
         browser=pw.chromium.launch(executable_path=shutil.which('chromium'))
         verify(browser.new_page(has_touch=True), 'http://127.0.0.1:'+str(server.server_port))
+        verify_campaign(browser.new_page(), 'http://127.0.0.1:'+str(server.server_port))
         browser.close()
         server.shutdown()

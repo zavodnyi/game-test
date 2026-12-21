@@ -1,6 +1,7 @@
 import { collect, videoGold, videoInterval, goldAmount, grantGold, recordTime } from '../gull/rewards.js'
 // Compare identical, seeded runs using the actual course, collisions and payouts.
 // These controllers measure scenarios, not percentiles of a real audience.
+import { roundWon, settleRound, frontier, rounds } from '../gull/rounds.js'
 import { Flight } from '../gull/flight.js'
 import { fresh, skins, upgrades, boosts, awards, unlocked, buy, firstHeroCredit } from '../gull/data.js'
 import { countTheft } from '../gull/collections.js'
@@ -13,7 +14,7 @@ function random(seed) {
 function fly(p, seed, scenario, seconds) {
   const f = new Flight(p, random(seed)),
     rng = random(seed + 5000)
-  const blocks = new Set()
+  let inverted, drone, paired
   let block = -1,
     last = 0,
     offset = 0,
@@ -24,7 +25,11 @@ function fly(p, seed, scenario, seconds) {
     const t = f.stage
     const n = Math.floor(t / 5)
     if (n !== block) {
-      if (f.course.some((e) => Math.abs(e.at - (5 * n + 0.52)) < 1e-4)) blocks.add(n)
+      const encounter = (kind, dt) =>
+        f.course.some((e) => e.kind === kind && Math.abs(e.at - (n * 5 + dt)) < 1e-4)
+      inverted = f.course.some((e) => e.inverted && Math.abs(e.at - (n * 5 + 0.52)) < 1e-4)
+      drone = encounter('drone', 0.5)
+      paired = encounter('ball', 2.12)
       block = n
       offset = (rng() - 0.5) * (scenario === 'learner' ? 0.75 : scenario === 'regular' ? 0.35 : 0)
       miss = rng() < (scenario === 'learner' ? 0.24 : scenario === 'regular' ? 0.09 : 0)
@@ -37,10 +42,10 @@ function fly(p, seed, scenario, seconds) {
       else if (n === 0) down = x < 2.8
       else if (miss) down = x < 3.8
       else if (x >= 4.83) down = true
-      else if (blocks.has(n)) down = x < 0.87 || (x < 2.47 ? mid(158) : x < 3.22)
-      else if (x < 0.81 && n % 16 >= 4) down = mid(154)
+      else if (inverted) down = x < 0.87 || (x < 2.47 ? mid(158) : x < 3.22)
+      else if (x < 0.81 && drone) down = mid(154)
       else if (x < 0.82) down = false
-      else if (n % 16 >= 12 && x > 1.31 && x < 2.38) down = mid(150)
+      else if (paired && x > 1.31 && x < 2.38) down = mid(150)
       else down = x < 2.79
     }
     f.step(1 / 90, down)
@@ -62,9 +67,13 @@ function fly(p, seed, scenario, seconds) {
     if (ev.kind === 'zone' && !(ev.route ?? f.route)) p.places = Math.max(p.places, ev.zone + 1)
     if ((ev.kind === 'end' && ev.finished) || ev.kind === 'lap') {
       p.finish++
-      if (ev.route ?? f.route) p.tourFinish++
+      if (ev.kind === 'lap' && ev.route) p.tourFinish++
       if (!f.hits) p.perfect++
     }
+  }
+  if (f.round && roundWon(f)) {
+    f.coins += settleRound(p, f).bonus
+    p.round = p.clears.length === rounds.length ? (p.round % rounds.length) + 1 : frontier(p)
   }
   const scores = p.endless ? p.endlessRecords : p.records
   if (f.score > (scores[0]?.score || 0)) scores[0] = { score: f.score }
@@ -89,7 +98,7 @@ function shopping(seed, seconds) {
     first = 0,
     boostsBought = 0,
     hero = 0
-  for (let i = 0; i < 80; i++) {
+  for (let i = 0; i < 180; i++) {
     p.route = i % 2
     const wallet = p.coins
     const f = fly(p, i * 1234567 + seed, 'regular', Math.min(seconds, 3600 - time))
@@ -119,7 +128,7 @@ function estimateShopping(seconds) {
     return [values[0], (values[4] + values[5]) / 2, values[9]].map((n) => n.toFixed(1)).join(' / ')
   }
   console.log(
-    seconds === 80 ? 'Спринт' : 'Марафон',
+    seconds === 80 ? 'Раунды' : 'Марафон',
     '10 серий с покупками, минуты (мин. / медиана / макс.)',
     'скин',
     summary(0),
@@ -189,7 +198,7 @@ for (const [scenario, seconds, boost = false] of [
   }
   console.log(
     [
-      scenario + ' ' + seconds + (boost ? ' max+gold' : ''),
+      scenario + (p.endless ? ' Марафон' : ' Раунды') + (boost ? ' max+gold' : ''),
       time / runs,
       total / runs,
       (total * 60) / time,
