@@ -1,3 +1,6 @@
+import { trailTexture, drawTrail } from './trails.js'
+import { art, src } from './atlas.js'
+import { firstHero, heroInfo, hatOffsets } from './collections.js'
 import { bird } from './bird.js'
 import { surface, url } from './pixels.js'
 
@@ -55,9 +58,21 @@ const frames = {
     [0, 888, 887, 441],
     [0, 1331, 887, 442],
   ],
+  ...art,
   food: foodFrames,
   sprites: propFrames,
 }
+frames.tour = frames.coasts
+const guestQuotes = [
+  'Пирату?!',
+  'Это мой обед!',
+  'Шеф в шоке!',
+  'Ныряй отсюда!',
+  'Вот это волна!',
+  'Мои суши!',
+  'Ах ты, пернатый!',
+  'А я замёрз!',
+]
 const rand = (a, b) => a + Math.random() * (b - a)
 const load = (src) =>
   new Promise((resolve, reject) => {
@@ -132,13 +147,52 @@ function wire() {
   return c
 }
 
+// Keep danger silhouettes separate from the sparkling life ring and collection loot.
+function lantern() {
+  const { c, rect: r, line: l, poly: p, outline } = surface(32, 44)
+  const ink = '#5d1735',
+    gold = '#ffce38'
+  l(ink, 15, 2, 15, 10, 2)
+  r(ink, 8, 7, 16, 5)
+  r(gold, 9, 9, 14, 2)
+  for (const x of [13, 15, 17]) {
+    l('#cb2134', x, 34, x, 40, 2)
+    r(gold, x, 40, 2, 2)
+  }
+  r(ink, 9, 30, 14, 5)
+  r(gold, 10, 32, 12, 2)
+  p('#bb1035', 9, 11, 23, 11, 29, 17, 29, 26, 23, 31, 9, 31, 3, 26, 3, 17)
+  p('#ff5431', 9, 11, 22, 11, 26, 17, 26, 25, 20, 30, 9, 30, 4, 25, 4, 17)
+  p('#ff9c32', 10, 12, 17, 12, 21, 18, 21, 25, 17, 30, 10, 30, 7, 25, 7, 17)
+  for (const y of [16, 21, 26]) r('#be2836', y === 21 ? 3 : 4, y, y === 21 ? 26 : 24, 1)
+  r('#fff888', 9, 13, 5, 2)
+  r('#fff888', 7, 17, 3, 3)
+  outline()
+  return c
+}
+function buoy() {
+  const { c, rect: r, poly: p, outline } = surface(36, 40)
+  r('#732637', 16, 3, 4, 9)
+  r('#e83a18', 15, 2, 6, 6)
+  r('#ffec5a', 16, 3, 4, 3)
+  p('#b13224', 11, 10, 25, 10, 32, 29, 26, 37, 10, 37, 4, 29)
+  p('#ff6a17', 11, 10, 22, 10, 26, 27, 6, 27)
+  p('#fff', 9, 15, 27, 15, 29, 21, 7, 21)
+  r('#ffcd8b', 12, 11, 3, 4)
+  r('#ffcd8b', 9, 21, 3, 5)
+  r('#202451', 2, 27, 32, 5)
+  r('#455782', 4, 28, 28, 2)
+  r('#8a9fc3', 5, 28, 10, 1)
+  r('#ff7520', 10, 32, 14, 3)
+  outline()
+  return c
+}
+
 export async function makeWorld(callbacks) {
   const assets = {}
   await Promise.all([
-    ...Object.keys(frames).map(
-      async (key) => (assets[key] = await load(window.inlineSprites?.[key] || './gull/art/' + key + '.png')),
-    ),
-    ...['coin', 'shine', 'star', 'shield', 'heart'].map(async (key) => (assets[key] = await load(url(key)))),
+    ...Object.keys(frames).map(async (key) => (assets[key] = await load(src(key)))),
+    ...['shine', 'star', 'crown'].map(async (key) => (assets[key] = await load(url(key)))),
   ])
   return new Promise((resolve) => {
     class Coast extends Phaser.Scene {
@@ -148,8 +202,17 @@ export async function makeWorld(callbacks) {
           frames[key]?.forEach((a, i) => tex.add(String(i), 0, ...a))
         }
         for (let i = 0; i < 4; i++) this.textures.addCanvas('land' + i, shore(i))
+        for (const [i, color] of ['#fff', '#ffb3da', '#ff9329', '#8defff'].entries()) {
+          const fleck = surface(3)
+          fleck.rect(color, 0, 0, 3, 3)
+          fleck.rect('#fff', 1, 1)
+          this.textures.addCanvas('fleck' + i, fleck.c)
+        }
+        for (let i = 1; i <= 3; i++) this.textures.addCanvas('trail' + i, trailTexture(i))
         this.textures.addCanvas('wire', wire())
         this.textures.addCanvas('post', post())
+        this.textures.addCanvas('lantern', lantern())
+        this.textures.addCanvas('buoy', buoy())
         this.layer = this.add.container().setScale(2)
         this.pool = []
         this.labels = []
@@ -169,14 +232,16 @@ export async function makeWorld(callbacks) {
       show(run) {
         this.onResize()
         this.run = run
+        this.trail = []
         this.fx = []
         this.anim = 0
         this.quake = 0
         this.flash = 0
-        for (let i = 0; i < 8; i++) {
-          const key = 'gull' + run.skin + 'f' + i
-          if (!this.textures.exists(key)) this.textures.addCanvas(key, bird(run.skin, i))
-        }
+        if (run.skin < firstHero)
+          for (let i = 0; i < 8; i++) {
+            const key = 'gull' + run.skin + 'f' + i
+            if (!this.textures.exists(key)) this.textures.addCanvas(key, bird(run.skin, i))
+          }
         this.game.loop.wake()
       }
       hide() {
@@ -230,7 +295,10 @@ export async function makeWorld(callbacks) {
         if (kind === 'steal') {
           label('+' + ev.points + (ev.combo > 1 ? '  ×' + ev.combo : ''))
           this.fx.push({
-            str: speech[Math.floor(rand(0, speech.length))],
+            str:
+              e.person >= 4 && Math.random() < 0.75
+                ? guestQuotes[e.person - 4]
+                : speech[Math.floor(rand(0, speech.length))],
             x: Math.max(x - 37, 48),
             y: 315,
             c: '#fff',
@@ -250,6 +318,10 @@ export async function makeWorld(callbacks) {
         } else if (kind === 'guard') {
           label('Спасён!', '#95fffd')
           texture = 'shine'
+        } else if (['shield', 'relic', 'feather'].includes(kind)) {
+          texture = 'shine'
+          this.flash = 0.2
+          n = 16
         } else if (kind === 'coin') {
           n = 3
         } else return
@@ -266,13 +338,23 @@ export async function makeWorld(callbacks) {
       }
       background() {
         const { w, run, s, anim } = this
+        const coast = run.route ? 'tour' : 'coasts'
         const z = run.zone,
           span = Math.max(625, w * 1.14)
-        const drift = Math.min(1, (run.time % 20) / 20)
+        const drift = run.endless ? run.zoneProgress : Math.min(1, (run.time - z * 20) / 20)
         const backX = w / 2 + (span - w) * (0.47 - 0.94 * drift)
-        this.image('coasts', backX, 155, span, 310, z)
-        if (z > 0 && drift < 0.055)
-          this.image('coasts', w / 2 - (span - w) * 0.47, 155, span, 310, z - 1, 0, 1 - drift / 0.055)
+        this.image(coast, backX, 155, span, 310, z)
+        if ((z > 0 || run.lap) && drift < 0.055)
+          this.image(
+            z ? coast : run.route ? 'coasts' : 'tour',
+            w / 2 - (span - w) * 0.47,
+            155,
+            span,
+            310,
+            (z + 3) % 4,
+            0,
+            1 - drift / 0.055,
+          )
         for (let i = 0; i < 24; i++) {
           const a = Math.sin(i * 15 + anim * 3.2)
           if (a > 0)
@@ -295,11 +377,25 @@ export async function makeWorld(callbacks) {
           }
         }
         const tw = 128 * s
-        for (let x = -offset % tw; x < w; x += tw) this.image('land' + z, x + tw / 2, 331.5, tw + 0.5, 55)
-        if (z > 1) {
+        for (let x = -offset % tw; x < w; x += tw)
+          this.image('land' + (run.route && z === 3 ? 2 : z), x + tw / 2, 331.5, tw + 0.5, 55)
+        if (z > 1 || (run.route && z === 1)) {
           for (let i = 0; i < w * 0.12; i++) {
             const x = (i * 41.51 + 5000 - ((anim * (z === 2 ? 125 : 43)) % w) + w) % w
             const y = (73 * i + anim * (z === 2 ? 340 : 40)) % 320
+            if (run.route) {
+              this.image(
+                'fleck' + z,
+                x,
+                z === 2 ? 320 - y : y,
+                z === 3 ? 1 : 3,
+                z === 3 ? 7 : 2,
+                undefined,
+                z === 3 ? 50 : anim * 110 + i,
+                0.84,
+              )
+              continue
+            }
             this.image(
               '__WHITE',
               x,
@@ -323,24 +419,24 @@ export async function makeWorld(callbacks) {
           const px = x - 29 * s,
             sz = 66 * s
           this.image(
-            'sprites',
+            e.person < 4 ? 'sprites' : 'guests',
             px,
             311 - sz / 2 + (e.used ? pulse * 3 : Math.sin(anim * 3)),
             sz * 0.9,
             sz,
-            e.person + (e.used ? 4 : 0),
+            (e.person >= 4 && e.person < 8 ? e.person - 4 : e.person) + (e.used ? 4 : 0),
             e.used ? pulse * 6 : 0,
           )
           if (e.used) return
           const dim = 36 * s
-          const [, , fw, fh] = foodFrames[e.id]
+          const [, , fw, fh] = e.id < 15 ? foodFrames[e.id] : art.snacks[e.id - 15]
           this.image(
-            'food',
+            e.id < 15 ? 'food' : 'snacks',
             x,
             y,
             (dim * fw) / Math.max(fw, fh),
             (dim * fh) / Math.max(fw, fh),
-            e.id,
+            e.id < 15 ? e.id : e.id - 15,
             pulse * 7,
           )
           for (let j = 0; j < 3; j++) {
@@ -352,6 +448,7 @@ export async function makeWorld(callbacks) {
               (7 + pulse * 3) * s,
             )
           }
+          if (e.id === 30) this.text('КУБОК', x, y - 35 * s, 17 * s, '#ffec43')
           if (e.id === 7) this.text('ПЯН-СЕ', x, y - 35 * s, 17 * s, '#ffec43')
         } else if (e.kind === 'nest') {
           this.image('post', x, (y + 311) / 2, 25 * s, 311 - y)
@@ -363,8 +460,30 @@ export async function makeWorld(callbacks) {
               this.image('star', x + Math.cos(a) * 39 * s, y + Math.sin(a) * 27 * s, 10 * s)
             }
           }
+        } else if (['relic', 'feather', 'shield'].includes(e.kind)) {
+          if (e.used) return
+          for (let j = 0; j < 8; j++) {
+            const a = (j * Math.PI) / 4 + anim * 1.65
+            this.image(
+              e.kind === 'relic' ? 'star' : 'shine',
+              x + Math.cos(a) * 25 * s,
+              y + Math.sin(a) * 25 * s,
+              8 * s,
+            )
+          }
+          this.image(
+            e.kind === 'relic' ? 'relics' : 'icons',
+            x,
+            y,
+            38 * s,
+            38 * s,
+            e.kind === 'relic' ? e.id : e.kind === 'shield' ? 7 : 4,
+            6 * pulse,
+          )
+          if (e.kind === 'relic') this.text('РЕДКОСТЬ', x, y - 34 * s, 14 * s, '#ffdf40')
         } else if (e.kind === 'coin') {
-          if (!e.used) this.image('coin', x, y, (8 + 9 * Math.abs(Math.sin(anim * 4 + e.at))) * s, 17 * s)
+          if (!e.used)
+            this.image('icons', x, y, (8 + 9 * Math.abs(Math.sin(anim * 4 + e.at))) * s, 17 * s, 10)
         } else {
           let tagY
           switch (e.kind) {
@@ -382,6 +501,14 @@ export async function makeWorld(callbacks) {
               tagY = palm ? 171 : 188
               break
             }
+            case 'lantern':
+              this.image('lantern', x, y, 46 * s, 64 * s, undefined, pulse * 12)
+              tagY = y + 40 * s
+              break
+            case 'buoy':
+              this.image('buoy', x, y, 49 * s, 55 * s, undefined, pulse * 14)
+              tagY = y - 35 * s
+              break
             case 'ball':
               this.image('sprites', x, y, 46 * s, 46 * s, 15, anim * 140)
               tagY = y - 33 * s
@@ -419,22 +546,62 @@ export async function makeWorld(callbacks) {
         this.background()
         for (const e of run.visible) this.entity(e)
         const y = run.y + Math.sin(anim * 5) * 1.6
+        drawTrail(this, dt, y)
         const flap = Math.floor(anim * (run.v > 80 ? 8 : 16)) % 8
-        if (!run.invulnerable || Math.floor(anim * 12) % 2) {
-          this.image('gull' + run.skin + 'f' + flap, bx, y, 65 * s, 52 * s, undefined, run.v * 0.075)
+        if (run.invulnerable > 1.6 || !run.invulnerable || Math.floor(anim * 12) % 2) {
+          if (run.skin >= firstHero) {
+            const { index, variant } = heroInfo(run.skin)
+            const a = run.v * 0.075 + Math.sin(anim * 9) * 2
+            if (!run.trail)
+              for (let j = 0; j < 5; j++) {
+                const d = (anim * 3 + j * 0.2) % 1
+                const trail = variant === 2 ? 'star' : variant === 1 ? 'fleck3' : 'shine'
+                this.image(
+                  trail,
+                  bx - (22 + 32 * d) * s,
+                  y + Math.sin(anim * 6 + j) * 6 * s,
+                  (1 - d) * 11 * s,
+                  (1 - d) * 11 * s,
+                  undefined,
+                  anim * 200,
+                )
+              }
+            this.image('heroes', bx, y, 63 * s, 47 * s, index, a)
+            if (variant > 0) {
+              const [dx, dy] = hatOffsets[index]
+              const angle = (a * Math.PI) / 180
+              const hx = bx + (dx * Math.cos(angle) - dy * Math.sin(angle)) * s,
+                hy = y + (dy * Math.cos(angle) + dx * Math.sin(angle)) * s
+              this.image(
+                variant === 1 ? 'relics' : 'crown',
+                hx,
+                hy,
+                31 * s,
+                25 * s,
+                variant === 1 ? 7 : undefined,
+                a,
+              )
+            }
+          } else this.image('gull' + run.skin + 'f' + flap, bx, y, 65 * s, 52 * s, undefined, run.v * 0.075)
           for (let i = 0; i < Math.min(run.items.length, 3); i++) {
             const id = run.items.at(-1 - i)
             this.image(
-              'food',
+              id < 15 ? 'food' : 'snacks',
               bx + (23 - i * 12) * s,
               y + (12 + i * 3) * s,
               20 * s,
               18 * s,
-              id,
+              id < 15 ? id : id - 15,
               6 * Math.sin(anim * 5 + i),
             )
           }
-          if (run.guard) this.image('shield', bx - 21 * s, y - 15 * s, 18 * s)
+          if (run.invulnerable > 1.6) {
+            for (let j = 0; j < 10; j++) {
+              const a = anim * 2 + j * 0.628
+              this.image('shine', bx + Math.cos(a) * 38 * s, y + Math.sin(a) * 31 * s, 9 * s)
+            }
+          }
+          if (run.guard) this.image('icons', bx - 21 * s, y - 15 * s, 20 * s, 20 * s, 7)
         }
         for (const f of this.fx) {
           f.life -= dt
@@ -453,7 +620,9 @@ export async function makeWorld(callbacks) {
             f.x += f.vx * dt
             f.y += f.vy * dt
             f.vy += 380 * dt
-            this.image(f.texture, f.x, f.y, 13 * s * Math.max(0, f.life / f.max))
+            const frame = f.texture === 'coin' ? 10 : f.texture === 'heart' ? 9 : undefined
+            const d = 13 * s * Math.max(0, f.life / f.max)
+            this.image(frame === undefined ? f.texture : 'icons', f.x, f.y, d, d, frame)
           }
         }
         this.fx = this.fx.filter((f) => f.life > 0)

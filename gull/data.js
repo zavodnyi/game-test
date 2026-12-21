@@ -1,3 +1,5 @@
+import { canGift } from './rewards.js'
+import { collections, heroes, variants, heroCount, setCount, firstHero } from './collections.js'
 export const foods = [
   ['Хот-дог', 25],
   ['Бургер', 35],
@@ -14,59 +16,106 @@ export const foods = [
   ['Круассан', 35],
   ['Эскимо', 40],
   ['Окорочок', 50],
+  ['Тако', 40],
+  ['Милкшейк', 35],
+  ['Печенье', 20],
+  ['Сэндвич', 30],
+  ['Ананас', 55],
+  ['Яблоко в карамели', 35],
+  ['Торт', 45],
+  ['Попкорн', 25],
+  ['Онигири', 40],
+  ['Рамен', 55],
+  ['Крендель', 25],
+  ['Креветка', 45],
+  ['Бананы', 25],
+  ['Вафля', 35],
+  ['Стейк', 60],
+  ['Кубок тропиков', 150],
 ]
 
 export const zones = [
   {
     name: 'Пальмовый пляж',
     weather: 'Штиль',
-    food: [0, 1, 2, 3, 5, 10, 11],
+    food: [0, 1, 2, 3, 5, 10, 11, 15, 16, 17, 18, 19, 27],
     low: ['umbrella', 'palm'],
     high: ['kite', 'balloon'],
   },
   {
     name: 'Солнечная бухта',
     weather: 'Бриз',
-    food: [4, 5, 6, 12, 14, 3],
+    food: [4, 5, 6, 12, 14, 3, 20, 21, 22, 25, 28],
     low: ['ball', 'umbrella'],
     high: ['kite', 'wire', 'balloon'],
   },
   {
     name: 'Владивосток',
     weather: 'Ливень',
-    food: [6, 8, 9, 10, 14, 7],
+    food: [6, 8, 9, 10, 14, 7, 23, 24, 26],
     low: ['umbrella', 'ball'],
     high: ['wire', 'drone', 'kite'],
   },
   {
     name: 'Полярный порт',
     weather: 'Метель',
-    food: [6, 8, 9, 13, 14],
+    food: [6, 8, 9, 13, 14, 24, 28, 29, 30],
     low: ['ball', 'umbrella'],
     high: ['drone', 'wire', 'balloon'],
   },
 ]
 
+export const expedition = [
+  {
+    name: 'Пиратский залив',
+    weather: 'Пассат',
+    food: [15, 19, 27, 11, 8, 6, 18],
+    high: ['kite', 'balloon'],
+    low: ['palm', 'buoy'],
+  },
+  {
+    name: 'Остров сакуры',
+    weather: 'Лепестки',
+    food: [23, 24, 26, 9, 16, 21],
+    high: ['lantern', 'kite', 'drone'],
+    low: ['umbrella', 'ball'],
+  },
+  {
+    name: 'Лавовый мыс',
+    weather: 'Искры',
+    food: [29, 14, 15, 20, 10, 17],
+    high: ['lantern', 'balloon', 'wire'],
+    low: ['buoy', 'ball'],
+  },
+  {
+    name: 'Неоновый порт',
+    weather: 'Звездопад',
+    food: [22, 16, 18, 25, 28, 4, 30],
+    high: ['drone', 'wire', 'lantern'],
+    low: ['buoy', 'umbrella'],
+  },
+]
+export const routes = [zones, expedition]
 export const upgrades = [
   {
     id: 'wings',
     name: 'Сильные крылья',
     icon: 'wing',
-    cost: 65,
+    cost: 200,
     info: 'Вес еды замедляет взлёт на 20% меньше за уровень.',
   },
   {
     id: 'beak',
     name: 'Цепкий клюв',
     icon: 'magnet',
-    cost: 50,
+    cost: 150,
     info: 'Радиус захвата еды и монет растёт на 15% за уровень.',
   },
   {
     id: 'nest',
     name: 'Большое гнездо',
-    icon: 'heart',
-    cost: 70,
+    icon: 'nest',
+    cost: 240,
     info: 'Радиус сдачи добычи растёт на 15% за уровень.',
   },
 ]
@@ -81,9 +130,9 @@ export const boosts = [
   {
     id: 'gold',
     name: 'Золотая лихорадка',
-    icon: 'coin',
+    icon: 'bag',
     cost: 30,
-    info: 'Вдвое больше монет за еду, доставленную в гнездо.',
+    info: 'Удваивает первые 60 монет за доставку еды за вылет.',
   },
   { id: 'bonus', name: 'Второе дыхание', icon: 'heart', cost: 35, info: 'Ещё одно сердце в начале вылета.' },
 ]
@@ -93,53 +142,83 @@ export const skins = [
   ['Нахал', '#fff', '#acccf6', '#ef2436', '', 0],
   ['Пират', '#fef9eb', '#aeb8db', '#ed2440', 'pirate', 0],
   ['Зефир', '#ffe7ee', '#ff99bd', '#8c44db', 'bow', 0],
-  ['Сёрфер', '#ffe88c', '#ffab56', '#1fc8b6', 'shades', 40],
-  ['Юнга', '#c6f5ff', '#59b8ec', '#193fbd', 'sailor', 70],
-  ['Повар', '#fff4d6', '#f3c484', '#ff4c29', 'chef', 85],
-  ['Дачник', '#fcffec', '#b5d68e', '#48bc5a', 'straw', 95],
-  ['Диджей', '#e8c1ff', '#8550df', '#56faff', 'phones', 110],
-  ['Стрит', '#e9fcff', '#83b5fa', '#2b55eb', 'cap', 130],
-  ['Лимонад', '#ffff9a', '#94dd3b', '#fc722e', 'bow', 145],
-  ['Викинг', '#ffdec0', '#ea8967', '#c32642', 'viking', 170],
-  ['Киборг', '#b4fbff', '#548cd2', '#f44483', 'visor', 190],
-  ['Фокусник', '#cfbcff', '#856ade', '#ffe63b', 'wizard', 220],
-  ['Мороз', '#eaffff', '#74dbff', '#ed3045', 'santa', 250],
-  ['Ниндзя', '#959ace', '#555a97', '#ff4432', 'ninja', 285],
-  ['Фламинго', '#ff93ae', '#ff5e83', '#ffde45', 'shades', 330],
-  ['Фантом', '#9dfadf', '#45b5ba', '#8055fc', 'wizard', 375],
-  ['Король', '#fff6a2', '#ffad25', '#e51c40', 'crown', 450],
+  ['Сёрфер', '#ffe88c', '#ffab56', '#1fc8b6', 'shades', 1000],
+  ['Юнга', '#c6f5ff', '#59b8ec', '#193fbd', 'sailor', 1130],
+  ['Повар', '#fff4d6', '#f3c484', '#ff4c29', 'chef', 1220],
+  ['Дачник', '#fcffec', '#b5d68e', '#48bc5a', 'straw', 1320],
+  ['Диджей', '#e8c1ff', '#8550df', '#56faff', 'phones', 1430],
+  ['Стрит', '#e9fcff', '#83b5fa', '#2b55eb', 'cap', 1550],
+  ['Лимонад', '#ffff9a', '#94dd3b', '#fc722e', 'bow', 1680],
+  ['Викинг', '#ffdec0', '#ea8967', '#c32642', 'viking', 1820],
+  ['Киборг', '#b4fbff', '#548cd2', '#f44483', 'visor', 1970],
+  ['Фокусник', '#cfbcff', '#856ade', '#ffe63b', 'wizard', 2130],
+  ['Мороз', '#eaffff', '#74dbff', '#ed3045', 'santa', 2300],
+  ['Ниндзя', '#959ace', '#555a97', '#ff4432', 'ninja', 2480],
+  ['Фламинго', '#ff93ae', '#ff5e83', '#ffde45', 'shades', 2670],
+  ['Фантом', '#9dfadf', '#45b5ba', '#8055fc', 'wizard', 3000],
+  ['Король', '#fff6a2', '#ffad25', '#e51c40', 'crown', 3200],
 ]
+// IDs 0–17 stay stable for existing saves. All variants can be purchased directly.
+for (const [i, name] of heroes.entries()) {
+  for (const [j, label] of variants.entries()) {
+    skins.push([
+      name + ' · ' + label,
+      null,
+      null,
+      null,
+      null,
+      3300 + 150 * i + 10 * i * i + [0, 750, 1500][j],
+    ])
+  }
+}
 export const awards = [
-  ['first', 'Перехват', 'Укради первую порцию', 1, 15, 'magnet'],
-  ['bank', 'Птенцы сыты', 'Сдай добычу в гнездо', 1, 20, 'heart'],
-  ['combo', 'Без тормозов', 'Собери комбо ×5', 5, 35, 'bolt'],
-  ['places', 'Морские волки', 'Долети до Владивостока', 3, 40, 'wing'],
-  ['bao', 'Легенда Приморья', 'Укради пян-се', 1, 50, 'medal'],
-  ['hauls', 'Оптовик', 'Доставь 6 порций за раз', 6, 60, 'shop'],
-  ['best', 'Гроза пляжа', 'Набери 1 000 очков за вылет', 1000, 50, 'cup'],
-  ['total', 'Вечный голод', 'Укради 100 порций', 100, 70, 'magnet'],
-  ['styles', 'Модный клюв', 'Собери 8 скинов', 8, 60, 'shirt'],
-  ['finish', 'Кругосветка', 'Заверши маршрут', 1, 80, 'medal'],
-  ['album', 'Гурман', 'Попробуй все 15 видов еды', 15, 120, 'shop'],
-  ['bank', 'Доставка на дом', 'Накорми птенцов 50 раз', 50, 100, 'heart'],
-  ['best', 'Хозяин неба', 'Набери 4 000 очков за вылет', 4000, 150, 'cup'],
-  ['perfect', 'Неприкасаемый', 'Заверши маршрут без столкновений', 1, 200, 'shield'],
-  ['taps', 'Не трогай меня!', 'Потревожь чайку в меню 7 раз', 7, 20, 'bolt'],
+  ['first', 'Перехват', 'Укради первую порцию', 1, 10, 'magnet'],
+  ['bank', 'Птенцы сыты', 'Сдай добычу в гнездо', 1, 15, 'heart'],
+  ['combo', 'Без тормозов', 'Собери комбо ×5', 5, 20, 'bolt'],
+  ['places', 'Морские волки', 'Долети до Владивостока', 3, 20, 'wing'],
+  ['bao', 'Легенда Приморья', 'Укради пян-се', 1, 30, 'medal'],
+  ['hauls', 'Оптовик', 'Доставь 6 порций за раз', 6, 40, 'shop'],
+  ['best', 'Гроза пляжа', 'Набери 1 000 очков за вылет', 1000, 25, 'cup'],
+  ['total', 'Вечный голод', 'Укради 100 порций', 100, 40, 'magnet'],
+  ['styles', 'Модный клюв', 'Собери 8 скинов', 8, 80, 'shirt'],
+  ['finish', 'Кругосветка', 'Заверши маршрут', 1, 40, 'medal'],
+  ['album', 'Гурман', 'Попробуй 15 видов еды', 15, 40, 'shop'],
+  ['bank', 'Доставка на дом', 'Накорми птенцов 50 раз', 50, 50, 'heart'],
+  ['best', 'Хозяин неба', 'Набери 4 000 очков за вылет', 4000, 80, 'cup'],
+  ['perfect', 'Неприкасаемый', 'Заверши маршрут без столкновений', 1, 80, 'shield'],
+  ['taps', 'Не трогай меня!', 'Потревожь чайку в меню 7 раз', 7, 10, 'bolt'],
+  ['classic', 'Коллекционер', 'Собери 18 скинов чайки', 18, 350, 'shirt'],
+  ['heroes', 'Суперстая', 'Открой 12 разных персонажей', 12, 750, 'medal'],
+  ['styles', 'Все в сборе', 'Собери все облики и варианты', skins.length, 1500, 'cup'],
+  ['album', 'Шведский стол', 'Укради все 31 блюдо', 31, 120, 'bag'],
+  ['tourFinish', 'За горизонт', 'Пройди экспедицию', 1, 50, 'map'],
+  ...collections.map(([name], i) => ['set' + i, name, 'Собери весь набор', 6, 300, 'relic' + (i * 6 + 5)]),
+  ['museum', 'Смотритель музея', 'Собери все 36 находок', 36, 1000, 'cup'],
 ]
 export const progress = (p, key) =>
-  ({
-    first: p.total,
-    album: p.album.length,
-    styles: p.owned.length,
-    best: p.records[0]?.score,
-  })[key] ??
-  p[key] ??
-  0
+  key.startsWith('set')
+    ? setCount(p, +key.slice(3))
+    : ({
+        first: p.total,
+        album: p.album.length,
+        styles: p.owned.length,
+        classic: p.owned.filter((id) => id < firstHero).length,
+        heroes: heroCount(p),
+        museum: p.relics.length,
+        best: Math.max(p.records[0]?.score || 0, p.endlessRecords[0]?.score || 0),
+      }[key] ??
+      p[key] ??
+      0)
 export const unlocked = (p, i) => progress(p, awards[i][0]) >= awards[i][3]
 export const pending = (p) => awards.filter((_, i) => unlocked(p, i) && !p.claimed.includes(i)).length
 export function fresh() {
   return {
     coins: 0,
+    videoWait: 0,
+    goldCarry: 0,
+    airTime: 0,
+    trail: 0,
+    gift: null,
     skin: 0,
     owned: [0, 1, 2],
     upgrades: { wings: 0, nest: 0, beak: 0 },
@@ -156,8 +235,33 @@ export function fresh() {
     album: [],
     claimed: [],
     records: [],
+    endlessRecords: [],
+    endless: true,
     sound: true,
+    music: true,
+    track: -1,
+    guideDone: false,
+    route: 0,
+    stolen: [],
+    relics: [],
+    duplicates: 0,
+    tourFinish: 0,
   }
+}
+// A first paid gull doubles as credit toward a first super skin. Derive
+// eligibility from ownership so it survives reloads without a reusable voucher.
+export const firstHeroCredit = (p) =>
+  !p.owned.some((i) => i >= firstHero && i !== p.gift) &&
+  p.owned.some((i) => i < firstHero && skins[i]?.[5] > 0)
+    ? 1000
+    : 0
+export const skinPrice = (p, id) => skins[id][5] - (id >= firstHero ? firstHeroCredit(p) : 0)
+export function acceptGift(p, id) {
+  if (!skins[id] || !canGift(p, id)) return false
+  p.gift = id
+  p.skin = id
+  p.owned.push(id)
+  return true
 }
 export function buy(p, id) {
   const item = upgrades.find((a) => a.id === id)
@@ -169,8 +273,9 @@ export function buy(p, id) {
   } else if (typeof id === 'number') {
     if (!skins[id]) return false
     if (!p.owned.includes(id)) {
-      if (p.coins < skins[id][5]) return false
-      p.coins -= skins[id][5]
+      const price = skinPrice(p, id)
+      if (p.coins < price) return false
+      p.coins -= price
       p.owned.push(id)
     }
     p.skin = id

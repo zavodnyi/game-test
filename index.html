@@ -15,10 +15,14 @@
     <section id="home" aria-label="Главное меню">
       <div id="twinkles" aria-hidden="true"></div>
       <div id="top">
+        <div class="tools">
         <button data-go="shop" class="pixel wallet" aria-label="Баланс и магазин">
           <i data-icon="coin"></i><b id="balance">0</b><i data-icon="plus"></i>
         </button>
+        <button data-go="map" class="pixel square" aria-label="Выбрать маршрут" title="Маршруты"><i data-icon="map"></i></button>
+        </div>
         <div class="tools">
+          <button data-go="music" class="pixel square" aria-label="Музыка" title="Музыка"><i data-icon="music"></i></button>
           <button data-go="sound" class="pixel square" aria-label="Звук"><i data-icon="sound"></i></button>
           <button data-go="help" class="pixel square" aria-label="Как играть"><i data-icon="help"></i></button>
         </div>
@@ -27,12 +31,13 @@
         <button id="hero" data-go="squawk" aria-label="Потревожить чайку"><img draggable="false" alt="" src="./gull/art/mascot.png"></button>
         <h1 aria-label="Чайка, отдай!"><canvas id="logo"></canvas></h1>
       </div>
-      <div id="record"><i data-icon="cup"></i>Рекорд <b id="best">0</b></div>
+      <button id="record" data-go="stats" title="Статистика краж"><i data-icon="cup"></i><span id="format">Марафон</span> · Рекорд <b id="best">0</b></button>
       <button id="play" class="pixel gold" data-go="start"><i data-icon="play"></i>Играть</button>
       <div id="armed" aria-label="Бусты на вылет"></div>
       <nav aria-label="Разделы игры">
         <button class="pixel" data-go="shop"><i data-icon="shop"></i>Магазин</button>
-        <button class="pixel" data-go="skins"><i data-icon="shirt"></i>Скины</button>
+        <button class="pixel" data-go="skins"><i data-icon="shirt"></i>Скины<span class="dot" hidden>!</span></button>
+        <button class="pixel" data-go="album"><i data-icon="relic11"></i>Альбом</button>
         <button class="pixel" data-go="awards"><i data-icon="medal"></i>Награды<span class="dot" hidden>!</span></button>
         <button class="pixel" data-go="board"><i data-icon="cup"></i>Рейтинг</button>
       </nav>

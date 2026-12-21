@@ -1,15 +1,24 @@
+import { playTrack } from './music.js'
 let context
-let enabled = true
+let enabled = true,
+  audible = true,
+  track = -1
+function sync() {
+  if (!context) return
+  playTrack(context, audible ? track : -1)
+  if (audible && (enabled || track >= 0)) context.resume().catch(() => {})
+  else context.suspend().catch(() => {})
+}
 export function unlock() {
   if (!window.AudioContext) return
   context ??= new AudioContext()
-  if (context.state === 'suspended' && enabled) context.resume().catch(() => {})
+  sync()
 }
-export function audio(on) {
-  enabled = on
-  if (!context) return
-  if (on) context.resume().catch(() => {})
-  else context.suspend().catch(() => {})
+export function audio(on, effectsOn, musicId) {
+  audible = on
+  enabled = effectsOn
+  track = musicId
+  sync()
 }
 const effects = {
   tap: [440, 660],
@@ -25,7 +34,7 @@ const effects = {
   win: [523, 659, 784, 659, 784, 1046, 1568],
 }
 export function sound(key) {
-  if (!context || !enabled) return
+  if (!context || !enabled || !audible) return
   function tone(a, b, offset, duration, type = 'square', vol = 0.042) {
     const t = context.currentTime + offset
     const osc = context.createOscillator(),

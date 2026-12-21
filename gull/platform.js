@@ -19,7 +19,7 @@ export function save(profile) {
 }
 
 let sdk, player, board
-const name = 'score'
+const leaderboardName = (endless) => (endless ? 'marathon' : 'score')
 async function identify() {
   player = await sdk.getPlayer({ scopes: false })
   if (sdk.leaderboards) board = sdk.leaderboards
@@ -57,9 +57,10 @@ export function playing(active) {
   if (active) sdk?.features?.GameplayAPI?.start()
   else sdk?.features?.GameplayAPI?.stop()
 }
-let bestSent = 0
-export async function submit(score) {
-  if (!authorized() || !board || score <= bestSent) return
+const bestSent = { score: 0, marathon: 0 }
+export async function submit(score, endless) {
+  const name = leaderboardName(endless)
+  if (!authorized() || !board || score <= bestSent[name]) return
   try {
     let old
     try {
@@ -68,13 +69,14 @@ export async function submit(score) {
       if (e.code !== 'LEADERBOARD_PLAYER_NOT_PRESENT') throw e
     }
     if (!old || old.score < score) await board.setScore(name, score)
-    bestSent = Math.max(score, old?.score || 0)
+    bestSent[name] = Math.max(score, old?.score || 0)
     return true
   } catch {
     return false
   }
 }
-export async function ranking() {
+export async function ranking(endless) {
+  const name = leaderboardName(endless)
   if (!board) throw Error('offline')
   const result = await board.getEntries(name, {
     quantityTop: 10,
@@ -88,4 +90,47 @@ export async function ranking() {
     me: !!uid && uid === e.player.uniqueID,
     name: e.player.publicName || 'Аноним',
   }))
+}
+
+export const hasVideo = () => typeof sdk?.adv?.showRewardedVideo === 'function'
+
+// A close is not proof of a watched ad. Only the SDK reward callback grants
+// the offer, and the game stays muted until the player returns.
+export function video() {
+  return new Promise((resolve) => {
+    if (!hasVideo()) {
+      resolve('unavailable')
+      return
+    }
+    let earned = false,
+      closed = false
+    const finish = (reason) => {
+      if (closed) return
+      closed = true
+      clearTimeout(timer)
+      resolve(earned ? 'earned' : reason)
+    }
+    const timer = setTimeout(() => finish('unavailable'), 12000)
+    try {
+      const request = sdk.adv.showRewardedVideo({
+        callbacks: {
+          onOpen() {
+            clearTimeout(timer)
+          },
+          onRewarded() {
+            earned = true
+          },
+          onClose() {
+            finish('skipped')
+          },
+          onError() {
+            finish('unavailable')
+          },
+        },
+      })
+      request?.catch(() => finish('unavailable'))
+    } catch {
+      finish('unavailable')
+    }
+  })
 }

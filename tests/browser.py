@@ -16,17 +16,35 @@ class Quiet(SimpleHTTPRequestHandler):
 # Emulate the documented SDK boundary locally. Never ship this fixture.
 SDK = """
 const log = window.calls = []
-let score=0
+window.videos=0
+const scores={}
+window.notes=0
+const start=OscillatorNode.prototype.start
+OscillatorNode.prototype.start=function(...args){
+  window.notes++
+  window.ctx=this.context
+  return start.apply(this,args)
+}
 window.YaGames = {init: async()=>({
   getPlayer:async()=>({isAuthorized:()=>true,getUniqueID:()=>'me'}),
   features:{
     LoadingAPI:{ready:()=>log.push('ready')},
     GameplayAPI:{start:()=>log.push('start'),stop:()=>log.push('stop')}
   },
+  adv:{showRewardedVideo({callbacks:c}){
+    videos++
+    if(window.outcome==='error'){c.onError();return}
+    c.onOpen()
+    if(window.outcome==='earn'){
+      c.onRewarded()
+      c.onRewarded()
+    }
+    setTimeout(()=>c.onClose(),130)
+  }},
   leaderboards:{
-    async getPlayerEntry(){if(!score)throw {code:'LEADERBOARD_PLAYER_NOT_PRESENT'};return {score}},
-    async setScore(name,n){log.push([name,n]);score=n},
-    async getEntries(){return {entries:[{score,rank:1,player:{uniqueID:'me',publicName:'Test'}}]}}
+    async getPlayerEntry(name){const score=scores[name];if(!score)throw {code:'LEADERBOARD_PLAYER_NOT_PRESENT'};return {score}},
+    async setScore(name,n){log.push([name,n]);scores[name]=n},
+    async getEntries(name){return {entries:[{score:scores[name]||0,rank:1,player:{uniqueID:'me',publicName:'Test'}}]}}
   }
 })}
 """
@@ -35,20 +53,51 @@ window.YaGames = {init: async()=>({
 def verify(p, base):
     errors = []
     p.on('pageerror', lambda e: errors.append(str(e)))
-    p.set_default_timeout(6500)
+    p.on('response', lambda r: errors.append((r.status,r.url[:128])) if r.status>=400 else None)
+    p.set_default_timeout(8000)
     state = lambda: json.loads(p.evaluate("localStorage.getItem('seagull:1')"))
     click = lambda action: p.locator('[data-go="'+action+'"]:visible').last.click()
     p.route('**/sdk.js', lambda r: r.fulfill(content_type='application/javascript', body=SDK))
     p.goto(base+'/dist/yandex/')
     p.wait_for_function("() => calls.includes('ready')")
     click('help')
+    click('guide')
+    p.keyboard.down('Space')
+    p.wait_for_selector('#training.caught')
+    p.keyboard.up('Space')
+    p.wait_for_selector('#training.delivered')
+    assert p.inner_text('[data-go=skip]') == 'Играть'
+    click('close')
+    click('sound')
+    click('music')
+    assert p.locator('.track').count() == 5
+    click('track:2')
+    assert state()['track'] == 2 and state()['music'] and not state()['sound']
+    p.wait_for_function('previous => window.notes > previous',arg=p.evaluate('notes'))
+    click('toggle')
+    p.wait_for_function("() => ctx.state==='suspended'")
+    assert not state()['music']
+    click('track:-1')
+    p.wait_for_function("() => ctx.state==='running'")
+    click('close')
+    click('sound')
+    click('album')
+    assert p.locator('.collection').count()==6
+    assert p.locator('.collection i').count()==36
+    click('tab:log')
+    assert p.locator('.dish').count()==31
     click('close')
     click('skins')
     assert p.locator('.wardrobe img').count() == 18
     click('skin:1')
     click('close')
     click('start')
+    p.wait_for_selector('#training')
+    assert p.inner_text('[data-go=skip]') == 'Пропустить'
+    click('skip')
     p.wait_for_selector('#coach')
+    assert state()['guideDone'] and state()['endless']
+    assert p.inner_text('.timer')=='0:00'
     p.keyboard.down('Space')
     p.wait_for_function("() => document.querySelector('.cargo').innerText.includes('95')")
     p.keyboard.up('Space')
@@ -59,19 +108,47 @@ def verify(p, base):
     click('resume')
     click('pause')
     click('end')
-    assert ['score', 95] in p.evaluate('calls')
+    assert ['marathon', 95] in p.evaluate('calls')
     print('sdk',p.evaluate('calls'))
     assert p.evaluate("calls.filter(v=>typeof v==='string')") == ['ready','start','stop','start','stop']
+    assert p.evaluate('videos') == 0
+    assert state()['total']==2 and state()['stolen']==[1,1]
+    click('stats')
+    assert '× 1' in p.inner_text('[data-food="0"]')
+    assert '× 1' in p.inner_text('[data-food="1"]')
+    click('close')
+    assert p.locator('[data-go="video:revive"]').count()==0
     click('awards')
     click('claim:0')
     click('claim:1')
     click('close')
     click('home')
     click('shop')
+    before = state()['coins']
+    click('video:gold')
+    p.wait_for_selector('#panel:not([inert])')
+    assert state()['coins']==before
+    p.evaluate("window.outcome='error'")
+    click('video:gold')
+    assert state()['coins']==before
+    p.evaluate("window.outcome='earn'")
+    click('video:gold')
+    p.wait_for_selector('#panel:not([inert])')
+    assert state()['coins']==before+80
+    assert p.evaluate('videos')==3
+    assert state()['videoWait']==120
+    assert p.locator('[data-go="video:gold"]').count()==0
     click('tab:boost')
     click('buy:guard')
     click('close')
     assert state()['boosts'] == ['guard']
+    # The next flight starts with only three seconds of the ad wait left.
+    p.add_init_script('''if(!sessionStorage.cooldownAdjusted){
+      sessionStorage.cooldownAdjusted='yes'
+      const data=JSON.parse(localStorage.getItem('seagull:1'))
+      data.videoWait=3
+      localStorage.setItem('seagull:1',JSON.stringify(data))
+    }''')
     p.reload()
     p.wait_for_function("() => calls.includes('ready')")
     assert state()['skin'] == 1
@@ -80,6 +157,8 @@ def verify(p, base):
     assert '95' in p.inner_text('#leaders')
     click('tab:local')
     assert '95' in p.inner_text('#panel')
+    click('ranking:0')
+    assert '95' not in p.inner_text('#panel')
     click('close')
     click('start')
     p.wait_for_selector('#coach')
@@ -87,13 +166,117 @@ def verify(p, base):
     p.touchscreen.tap(155, 355)
     assert state()['boosts'] == []
     p.wait_for_selector('.result',timeout=27000)
-    assert state()['records'][0]['score'] == 95
-    assert len(state()['records']) == 1
-    print('Passed mobile input, loss, pause, persistence, SDK mock, shop, leaderboards')
+    assert state()['endlessRecords'][0]['score'] == 95
+    assert len(state()['endlessRecords'])==1 and not state()['records']
+    assert state()['videoWait']==0
+    assert state()['stolen']==[1,1]
+    p.evaluate("window.outcome='error'")
+    click('video:revive')
+    assert p.locator('.result').is_visible()
+    p.evaluate("window.outcome='earn'")
+    before=state()['coins']
+    click('video:gold')
+    p.wait_for_selector('#panel:not([inert])')
+    assert state()['coins']==before+80
+    assert p.locator('[data-go="video:gold"]').count()==0
+    click('video:revive')
+    p.wait_for_selector('#coach')
+    assert p.locator('.hearts [data-icon=heart]').count()==2
+    click('pause')
+    click('music')
+    click('track:1')
+    click('close')
+    click('resume')
+    assert 'Снова' in p.inner_text('#coach')
+    p.touchscreen.tap(155,350)
+    click('pause')
+    click('end')
+    assert p.locator('[data-go="video:revive"]').count()==0
+    assert p.locator('[data-go="video:gold"]').count()==0
+    assert state()['track']==1
+    print('Passed guide, music, inputs, stats, loss, revive, persistence, SDK mock, ads, shop, leaderboards')
+    # Give the player enough local test currency for any super skin.
+    p.add_init_script('''if(!sessionStorage.funded){
+      sessionStorage.funded='yes'
+      const data=JSON.parse(localStorage.getItem('seagull:1'))
+      data.coins=12000
+      data.airTime=3598
+      data.videoWait=0
+      data.relics=Array.from({length:36},(_,id)=>id)
+      localStorage.setItem('seagull:1',JSON.stringify(data))
+    }''')
+    p.reload()
+    p.wait_for_function("() => calls.includes('ready')")
+    assert state()['track']==1
+    click('skins')
+    click('tab:heroes')
+    assert p.locator('.creature').count()==12
+    click('tab:hero7')
+    assert p.locator('.creature').count()==3
+    assert '+1 сердце' in p.inner_text('.wardrobe')
+    click('skin:41')
+    assert state()['skin']==41 and state()['coins']==5660
+    click('tab:trails')
+    click('trail:2')
+    assert state()['trail']==2 and state()['gift'] is None
+    click('close')
+    click('album')
+    assert '+30%' in p.inner_text('.collectionBonus')
+    click('close')
+    click('shop')
+    assert '104' in p.inner_text('[data-go="video:gold"]')
+    p.evaluate("window.outcome='earn'")
+    click('video:gold')
+    p.wait_for_selector('#panel:not([inert])')
+    assert state()['coins']==5764
+    click('close')
+    click('map')
+    click('mode:0')
+    click('route:1')
+    click('start')
+    p.wait_for_selector('#coach')
+    assert 'Пиратский залив' in p.inner_text('#hud')
+    assert p.inner_text('.timer')=='1:20'
+    assert p.locator('.hearts [data-icon=heart]').count()==4
+    assert state()['airTime']==3598
+    p.keyboard.down('Space')
+    p.wait_for_function("() => document.querySelector('.cargo').innerText.includes('150')")
+    p.keyboard.up('Space')
+    assert state()['stolen'][15]==1
+    p.wait_for_function("() => document.querySelector('.score').innerText.includes('150')")
+    click('pause')
+    click('end')
+    assert ['score',150] in p.evaluate('calls')
+    assert state()['records'][0]['score']==150 and state()['endlessRecords'][0]['score']==95
+    assert state()['airTime']>=3600
+    before=state()['coins']
+    click('journey')
+    click('tab:hero9')
+    click('gift:45')
+    assert state()['gift']==45 and state()['skin']==45 and state()['coins']==before
+    click('tab:heroes')
+    click('tab:hero8')
+    assert p.locator('[data-go="gift:42"]').count()==0
+    click('close')
+    click('home')
+    click('stats')
+    assert '× 1' in p.inner_text('[data-food="15"]')
+    click('close')
+    click('map')
+    click('route:0')
+    print('Passed expedition, new food, super skin purchase and persistent counters')
     # Only the single packed HTML response is allowed.
     p.route('**/*',lambda r: r.continue_() if r.request.url == base+'/dist/chaika.html' else r.abort())
     p.goto(base+'/dist/chaika.html')
     p.context.set_offline(True)
+    assert p.evaluate('''() => Array.from(document.querySelectorAll('nav i')).every(
+        element=>getComputedStyle(element).backgroundImage !== 'none')''')
+    click('album')
+    assert p.evaluate('''() => getComputedStyle(document.querySelector('.collection i')).backgroundImage!=='none' ''')
+    click('close')
+    click('shop')
+    assert p.locator('[data-go="video:gold"]').count()==0
+    click('close')
     click('start')
     p.wait_for_selector('#coach')
     p.mouse.move(160, 320)

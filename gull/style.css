@@ -22,7 +22,7 @@
   --ink: #101d44;
   --navy: #113773;
   --gold: #ffdf49;
-  --unit: min(1vh, 1.52vw);
+  --unit: min(1vh, 1.1vw);
   --pixel: Pixel, Russo, sans-serif;
   --face: Russo, Arial, sans-serif;
   --edge: clamp(2px, 0.46vh, 5px);
@@ -820,7 +820,6 @@ article .done {
   gap: 0.38em;
 }
 .dish {
-  background-image: url(art/food.png);
   width: 3.4em;
   height: 3.1em;
   background-repeat: no-repeat;
@@ -855,7 +854,8 @@ article .done {
   gap: 0.65em;
   margin: 1.2em 0;
 }
-.stat span {
+.stat span,
+.stat button {
   background: #0e2048;
   padding: 0.5em;
   flex: 1;
@@ -1009,5 +1009,380 @@ article .done {
   }
   .status .hearts {
     font-size: 0.95em;
+  }
+}
+
+/* Expansion menus */
+#home .muted:after {
+  content: '';
+  position: absolute;
+  width: 72%;
+  height: 9%;
+  background: #ff6760;
+  transform: rotate(-45deg);
+  border: 2px solid var(--ink);
+}
+#home nav i {
+  font-size: 2.5em;
+}
+#panel article > i:first-child {
+  font-size: 2.3em;
+}
+#panel header .cash {
+  white-space: nowrap;
+}
+.map-option {
+  width: 100%;
+  margin-top: 0.55em;
+  padding: 0.6em;
+  flex-direction: column;
+}
+.map-option strong {
+  font-weight: normal;
+  font-size: 1.26em;
+}
+.map-option small,
+.practice p {
+  font: normal max(0.7em, 13px) / 1.4 var(--face);
+}
+.landscapes {
+  display: flex;
+  gap: 3px;
+  width: 100%;
+  height: clamp(54px, 12vh, 110px);
+}
+.landscapes i {
+  height: 100%;
+  flex: 1;
+  background-size: 100% 400%;
+  border: 2px solid var(--ink);
+}
+.track {
+  justify-content: flex-start;
+  padding-left: 1em;
+  font-size: 1.07em;
+}
+.track i {
+  font-size: 0.77em;
+}
+.reward,
+.selected {
+  --base: #07898c;
+  --side: #07aeb5;
+  --light: #62f7d8;
+  --depth: #034f67;
+}
+#panel .reward {
+  font-size: 1.02em;
+  min-height: 2.5em !important;
+}
+.wardrobe button .creature {
+  position: relative;
+  width: 72%;
+  aspect-ratio: 1.32;
+  margin: 1.1em 0 0.4em;
+  image-rendering: pixelated;
+  background-repeat: no-repeat;
+}
+.creature i {
+  position: absolute;
+  width: 50%;
+  height: 53%;
+  top: var(--hat-y);
+  left: var(--hat-x);
+  transform: translate(-50%, -50%);
+}
+.setname {
+  display: flex;
+  justify-content: space-between;
+  font-size: 1.24em;
+  color: var(--gold);
+  font-weight: 400;
+  margin: 0.8em 0 0.3em;
+}
+.setname b {
+  font-weight: 400;
+}
+.collection {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 0.22em;
+  text-align: center;
+}
+.collection div {
+  background: #0b2251;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.34em 0.15em;
+  gap: 0.32em;
+  min-width: 0;
+}
+.collection small {
+  font-size: 0.72em;
+  overflow-wrap: anywhere;
+}
+.collection i {
+  font-size: 2.75em;
+}
+.collection .found {
+  background: #1b5494;
+}
+.collection div:not(.found) i {
+  filter: grayscale(1) brightness(0.46);
+}
+.dishes b {
+  color: var(--gold);
+  font-weight: 400;
+}
+.dishes .dish {
+  height: 3.35em;
+}
+.dishes .missing {
+  filter: grayscale(1) opacity(0.56);
+}
+.dishes > div {
+  text-align: center;
+}
+#panel .practice {
+  text-align: center;
+}
+.practice strong {
+  color: var(--gold);
+  font: normal 1.26em var(--pixel);
+}
+#training {
+  position: relative;
+  cursor: pointer;
+  background: var(--coasts-sheet) center top / 100% 400%;
+  height: clamp(120px, 33vh, 270px);
+  margin: 0.5em 0;
+  border: 4px solid var(--ink);
+  touch-action: none;
+  overflow: hidden;
+}
+#training > * {
+  position: absolute;
+  pointer-events: none;
+}
+#training .student {
+  left: 32%;
+  top: 19%;
+  width: 24%;
+  height: 31%;
+  transition: top 0.45s ease-in-out;
+  transform: translateY(-50%);
+}
+#training img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+#training.diving .student {
+  top: 80%;
+}
+.guide-path {
+  border-left: 4px dashed #fff8;
+  left: 45%;
+  top: 19%;
+  height: 61%;
+}
+#training .target {
+  height: 24%;
+  width: 15%;
+  left: 55%;
+  top: 67%;
+  transition: top 0.45s;
+}
+#training .chicks {
+  width: 19%;
+  height: 33%;
+  top: 4%;
+}
+#training.caught:not(.diving) .snack {
+  top: 9%;
+}
+#training.delivered .snack {
+  display: none;
+}
+#training.delivered .chicks {
+  animation: hop 0.5s;
+}
+.practice p {
+  min-height: 2.9em;
+}
+@media (max-aspect-ratio: 4/5) {
+  #home nav button {
+    width: 18.3vw;
+    font-size: 3.55vw;
+    height: 20vw;
+  }
+  #home nav i {
+    font-size: 2.77em;
+  }
+}
+@media (max-width: 530px) {
+  .collection {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .collection i {
+    font-size: 3.35em;
+  }
+  #panel .tabs {
+    font-size: clamp(14px, 4.1vw, 18px);
+  }
+  #panel article > i:first-child {
+    font-size: 1.9em;
+  }
+  #training {
+    height: clamp(145px, 48vw, 216px);
+  }
+  #panel .practice strong {
+    font-size: 1.14em;
+  }
+  #panel .dishes > div {
+    font-size: 3.98vw;
+  }
+  #top {
+    left: 2vw;
+    right: 2vw;
+  }
+  .tools {
+    gap: 4px;
+  }
+  .wallet {
+    font-size: 5.7vw;
+    padding-inline: 0.32em;
+  }
+}
+@media (max-height: 500px) {
+  #training {
+    width: min(80%, 60vh);
+    margin: 0.18em auto;
+    height: 29vh;
+  }
+  #armed {
+    font-size: 4vh;
+  }
+  .practice p {
+    min-height: 0;
+  }
+  .practice .wide {
+    margin: 0.16em auto 0;
+  }
+  .map-option {
+    display: grid;
+    grid-template-columns: 28% 1fr;
+  }
+  .map-option .landscapes {
+    grid-row: span 2;
+  }
+  .map-option i:nth-child(n + 2) {
+    display: none;
+  }
+}
+
+.stat button {
+  color: var(--gold);
+  text-decoration: underline;
+  text-underline-offset: 0.14em;
+}
+.stat button:hover {
+  background: #23518f;
+}
+.stat button b {
+  color: inherit;
+}
+@media (max-width: 430px) {
+  #top .wallet {
+    font-size: min(5.3vw, 21px);
+  }
+  #top .wallet b {
+    max-width: 23vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #top .square {
+    --size: clamp(35px, 12vw, 44px);
+  }
+  #top {
+    gap: 4px;
+  }
+}
+
+/* First-hour progress and collection rewards */
+.gifttext,
+.collectionBonus,
+.hour-link,
+.wardrobe small.perk {
+  color: var(--gold);
+}
+.collectionBonus,
+.hour-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+  font-size: 1.04em;
+  margin: 0.4em auto;
+}
+.hour-link {
+  width: 100%;
+  background: #10244c;
+  font-size: 0.95em;
+}
+.hour-link i,
+.collectionBonus i {
+  font-size: 1.45em;
+}
+.journey .setname {
+  margin-top: 0.45em;
+}
+.hourbar {
+  background: #071d48;
+  margin: 0.38em 0 0.6em;
+  border: 3px solid var(--ink);
+  height: 0.72em;
+  overflow: hidden;
+}
+.hourbar span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(to bottom, #edffff 25%, #40eac5 25%, #20a8c5 75%);
+}
+.effect-icon {
+  width: 2.3em;
+  flex: none;
+  image-rendering: pixelated;
+  animation: bob 1.8s ease-in-out infinite;
+}
+.wardrobe small.perk {
+  background: #08183d;
+  padding: 0.15em 0.22em;
+  max-width: 92%;
+  font-size: 0.77em;
+  line-height: 1.07;
+  text-shadow: none;
+}
+.wardrobe button .cash {
+  white-space: nowrap;
+}
+@media (max-width: 420px) {
+  #record {
+    font-size: 5.1vw;
+  }
+  .status .hearts:has(i:nth-child(5)) {
+    font-size: 0.88em;
+  }
+  #panel .effect-icon {
+    width: 1.9em;
+  }
+  .hour-link {
+    font-size: 4vw;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .effect-icon {
+    animation: none;
   }
 }

@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { Flight, duration, hazardBox, route } from '../gull/flight.js'
 import { buy, fresh, unlocked, foods } from '../gull/data.js'
 
-function simulate(control, rng = () => 0.35) {
-  const run = new Flight(fresh(), rng)
+function simulate(control, rng = () => 0.35, profile = fresh()) {
+  const run = new Flight(profile, rng)
   while (!run.over) run.step(1 / 90, control(run.time, run))
   return run
 }
@@ -40,7 +40,7 @@ test('Shield protects once, damage never destroys banked points', () => {
   assert.equal(f.hearts, 4)
   f.take({ kind: 'food', id: 7 })
   f.take({ kind: 'nest' })
-  assert.equal(f.coins, 26)
+  assert.equal(f.coins, 22)
   f.take({ kind: 'food', id: 1 })
   f.take({ kind: 'wire' })
   assert.equal(f.cargo, 35)
@@ -67,13 +67,13 @@ test('Heavy cargo slows ascent, stronger wings offset part of it', () => {
 test('Prices, maximum level, boost duplication, owned skins and achievement', () => {
   const p = fresh()
   assert.equal(buy(p, 3), false)
-  p.coins = 365
+  p.coins = 1925
   assert.ok(buy(p, 3))
   assert.ok(buy(p, 0))
   assert.ok(buy(p, 3))
   assert.ok(buy(p, 'guard'))
   assert.equal(buy(p, 'guard'), false)
-  assert.equal(p.coins, 305)
+  assert.equal(p.coins, 905)
   for (let i = 0; i < 3; i++) assert.ok(buy(p, 'beak'))
   assert.equal(p.coins, 5)
   assert.equal(p.upgrades.beak, 3)
@@ -103,26 +103,28 @@ test('A complete route is possible without upgrades or taking damage', () => {
     if (!n) return t < 2.8
     if (x >= 4.83) return true
     const mid = s.y + s.v / 13 < 154
-    if (n % 3 === 0) {
+    // The expedition can put either fork first. Read the next obstacle.
+    if (s.course.some((e) => e.at === 5 * n + 0.52)) {
       if (x < 0.87) return true
       if (x < 2.47) return s.y + s.v / 13 < 158
       return x < 3.22
     }
     if (x < 0.81 && n >= 4) return mid
     if (x < 0.82) return false
-    if (n >= 12 && x > 1.47 && x < 2.38) return s.y + s.v / 13 < 150
+    if (n >= 12 && x > 1.31 && x < 2.38) return s.y + s.v / 13 < 150
     return x < 2.79
   }
-  for (const seed of [0.01, 0.37, 0.71, 0.99]) {
-    const run = simulate(pilot, () => seed)
-    assert.equal(run.time, duration)
-    assert.equal(run.zone, 3)
-    assert.equal(run.hits, 0)
-    assert.ok(run.score >= 1000)
-    assert.deepEqual(
-      run.events.filter((e) => e.kind === 'zone').map((e) => e.zone),
-      [1, 2, 3],
-    )
-    assert.equal(run.events.at(-1).kind, 'end')
-  }
+  for (const route of [0, 1])
+    for (const seed of [0.01, 0.37, 0.71, 0.99]) {
+      const run = simulate(pilot, () => seed, { ...fresh(), route, endless: false })
+      assert.equal(run.time, duration)
+      assert.equal(run.zone, 3)
+      assert.equal(run.hits, 0)
+      assert.ok(run.score >= 1000)
+      assert.deepEqual(
+        run.events.filter((e) => e.kind === 'zone').map((e) => e.zone),
+        [1, 2, 3],
+      )
+      assert.equal(run.events.at(-1).kind, 'end')
+    }
 })
