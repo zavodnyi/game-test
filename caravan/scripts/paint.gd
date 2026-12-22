@@ -73,6 +73,8 @@ func frame(r: Rect2, fill := BASE, radius := 26, outline := Color("f9ba52")):
 	box(r.grow(-8), Color.TRANSPARENT, radius-6, Color("fbd7913a"), 1)
 
 func jewel(at: Vector2, radius: float, fill := GOLD):
+	if radius < 1.0:
+		return
 	draw_colored_polygon(PackedVector2Array([at+Vector2.UP*radius, at+Vector2.RIGHT*radius,
 		at+Vector2.DOWN*radius, at+Vector2.LEFT*radius]), fill)
 
@@ -82,3 +84,34 @@ func meter(rect: Rect2, percent: float, tint: Color):
 	if w > 1:
 		box(Rect2(rect.position+Vector2(4,4), Vector2(w,rect.size.y-8)), tint, 9)
 		box(Rect2(rect.position+Vector2(6,5), Vector2(maxf(w-4,0),3)), Color(1,1,1,0.28), 2)
+
+const Coast = preload("res://scripts/coast.gd")
+const CHART = preload("res://art/chart.png")
+const CREW = preload("res://art/crew.png")
+const ROCKS = preload("res://art/rocks.png")
+const CREW_RECTS := [
+	Rect2(6,5,499,500), Rect2(516,5,502,500), Rect2(1027,5,503,500),
+	Rect2(2,518,542,501), Rect2(553,518,435,501), Rect2(1050,518,451,501)
+]
+const GEAR_RECTS := [
+	Rect2(17,0,470,504), Rect2(552,3,420,498), Rect2(1045,56,460,428),
+	Rect2(113,512,287,505), Rect2(519,516,499,492), Rect2(1072,542,433,409)
+]
+
+func _sprite(sheet: Texture2D, src: Rect2, at: Vector2, width: float, angle: float, tint: Color):
+	var dims := src.size * width / maxf(src.size.x,src.size.y)
+	draw_set_transform(at,angle)
+	draw_texture_rect_region(sheet,Rect2(-dims*.5,dims),src,tint)
+	draw_set_transform(Vector2.ZERO)
+
+func crew(id: int, at: Vector2, width: float, angle := 0.0, tint := Color.WHITE):
+	_sprite(CREW,CREW_RECTS[id],at,width,angle,tint)
+
+func gear(id: int, at: Vector2, width: float, angle := 0.0, tint := Color.WHITE):
+	_sprite(ROCKS,GEAR_RECTS[id],at,width,angle,tint)
+
+func stars(center: Vector2, mask: int, size: float):
+	for i in 3:
+		var at := center + Vector2((i-1)*size*1.04,-size*.12 if i==1 else 0)
+		var gold := bool(mask & (1<<i))
+		gear(5,at,size,0.0,Color.WHITE if gold else Color("624f60"))

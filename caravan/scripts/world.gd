@@ -3,6 +3,8 @@ extends "res://scripts/paint.gd"
 var run: Run
 var sparks: Array[Dictionary] = []
 var rumble := 0.0
+const LAGOON = preload("res://art/ocean.png")
+const FORT = preload("res://art/fort.png")
 const SCENERY := [OASIS, preload("res://art/cliffs.png"), preload("res://art/gates.png")]
 
 func start(voyage: Run):
@@ -33,20 +35,50 @@ func _desert(t: float):
 	var area := bounds()
 	var bg := Vector2(maxf(area.size.x,1480)+28, area.size.y + 24)
 	var scroll := (bg.x-area.size.x-24) * (0.50-0.44*cos(t*0.095))
-	draw_texture_rect(SCENERY[run.leg],Rect2(area.position-Vector2(12+scroll,12),bg),false)
+	var scene := run.place()
+	var water := scene in [Coast.Place.WELLS,Coast.Place.BEACON,Coast.Place.FORT]
+	var canvas := Rect2(area.position-Vector2(12+scroll,12),bg)
+	if scene <= Coast.Place.SUN:
+		draw_texture_rect(SCENERY[scene],canvas,false)
+	else:
+		var texture := LAGOON if scene <= Coast.Place.BEACON else FORT
+		var second := scene in [Coast.Place.BEACON,Coast.Place.FORT]
+		draw_texture_rect_region(texture,canvas,Rect2(0,668 if second else 1,1182,660))
+		if water:
+			_shimmer(t,scene)
+		else:
+			for i in 16:
+				var p := Vector2(fposmod(i*160.4-92*t,2250)-450,305 + sin(i+2*t)*42+i*24)
+				jewel(p,2.2+sin(t+i)*1.5,Color("fff3a6cd"))
 	# Wind and flecks accelerate near the camera.
 	for i in 116:
 		var y := 213 + fmod(97.67*i, 485)
 		var x := fposmod(i*173.7 - t*(53+y*0.36),2300) - 460
 		var length := (i%7+1)*1.7 if i%4 else 36.0 + i%29
+		if water and y < 298:
+			continue
 		var col := Color("ae502934") if i%3 else Color("fff5c768")
+		if water:
+			col = Color("fffdf94c")
 		draw_line(Vector2(x,y), Vector2(x+length,y-0.6), col, 1.0 + y*0.002)
 	for i in 18:
 		var x := fposmod(i*470.4 - t*323,2560)-590
 		var p := Vector2(x, 653 + i%6*11)
 		draw_line(p,p+Vector2(32+i%4*12, -1),Color("fff1be67"), 2.5)
-		if run.leg == 2:
+		if scene == Coast.Place.SUN:
 			jewel(Vector2(x,297+190*sin(i+t*0.9)), 3.0+1.6*sin(i+4*t), Color("fff38884"))
+
+func _shimmer(t: float, scene: int):
+	var bright := Color("fff8e4") if scene != Coast.Place.FORT else Color("ffac73")
+	for i in 45:
+		var light := sin(i*14.1+t*3.1)
+		var x := fposmod(i*130.7 - (t*67),2400)-520
+		var y := 304 + fmod(97.67*i,417) + 4*light
+		if light > .1:
+			var at := Vector2(x,y)
+			draw_line(at-Vector2(light*13,0),at+Vector2(light*13,0),Color(bright,light*.55),2.1)
+			if i%2 == 0:
+				jewel(at,4.6*light,Color(bright,light*.8))
 
 func _hover(p: Vector2, w: float, enemy: bool, phase: float):
 	var sign_x := 1.0 if enemy else -1.0
@@ -65,20 +97,30 @@ func _hover(p: Vector2, w: float, enemy: bool, phase: float):
 
 func _convoy(t: float):
 	var ship := run.ship()
-	var end := ship
+	# Each freight hold has its own vertical berth. Keep lines behind the fleet.
 	for i in 1+run.cargo:
-		var tow := Vector2(73-8*i, 282 - 32*run.cargo + 115*i + sin(1.55*t-i)*13)
-		var w := 137.0 if i == 0 else 109.0
-		draw_line(tow,end,Color("7b4636"),5)
-		draw_line(tow,end,Color("ffcc70"),2)
+		var tow := run.escort() + Vector2(0, [0,-94,94][i])
+		draw_line(tow,ship,Color("7b4636"),5)
+		draw_line(tow,ship,Color("ffcc70"),2)
+	for i in 1+run.cargo:
+		var tow := run.escort() + Vector2(0, [0,-94,94][i])
+		var w := 125.0 if i == 0 else 94.0
 		_hover(tow,w,false,t-i*0.1)
-		unit(0,tow,w,0.055*sin(2.3*t+i))
+		if i == 0 and run.wing >= 0:
+			crew(run.wing,tow,w,.04*sin(t*2.7)+run.tilt*.08)
+		else:
+			unit(0,tow,w,0.055*sin(2.3*t+i))
 		if i > 0:
 			icon(5,tow+Vector2(-20,25),44)
-		end = tow
+	if run.wing == Coast.Ally.SHIELD and run.wing_timer <= 0:
+		draw_arc(ship,141,-1.23,1.23,42,Color("60fff64d"),13,true)
+		draw_arc(ship,141,-1.23,1.23,42,Color("c4ffffcc"),3,true)
+		for j in 3:
+			var angle := fposmod(t*1.1 + j*.82,2.46)-1.23
+			jewel(ship+Vector2.from_angle(angle)*141,4,MINT)
 	var kick := maxf(0.0,run.volley-run.reload+0.12)*63.0
-	_hover(ship,271,false,t)
-	unit(-1, ship - Vector2(kick,0), 271, sin(1.8*t)*0.036-kick*0.007,
+	_hover(ship,249,false,t)
+	unit(-1, ship - Vector2(kick,0), 249, sin(1.8*t)*0.036-kick*0.007+run.tilt*.14,
 		Color(1,.51,.42) if run.hull_time > 0.1 else Color.WHITE)
 	if run.trigger:
 		var dest := run.target()
@@ -91,20 +133,82 @@ func _convoy(t: float):
 func _enemy(e: Dictionary):
 	var w: float = e.r*2.52
 	var p: Vector2 = e.p
-	var boss: bool = e.kind == Run.Foe.ADMIRAL
+	var boss: bool = e.kind in [Run.Foe.ADMIRAL,Run.Foe.CORSAIR]
 	var aggro: bool = boss or (e.kind == Run.Foe.SORCERER and e.casts < 2)
 	_hover(p,w,true,e.t)
-	if aggro and e.cd < 0.65:
+	if aggro and e.cd < 0.65 and run.hook.is_empty():
 		draw_line(p,run.ship(),Color("ab1f7237"),6)
 		draw_circle(p+Vector2(-e.r*.76,0), 28.0-20.0*e.cd, Color("fdb5ffde"))
-	var tint := Color("88eeff") if e.cold > 0 else Color.WHITE
+	var tint := Color("d8f6ff") if e.cold > 0 else Color.WHITE
+	if e.cold > 0:
+		draw_circle(p,e.r+6,Color("65dffb65"))
+		draw_arc(p,e.r+7,0,TAU,32,Color("acffffdb"),3,true)
 	if e.hit > 0.04:
 		tint = Color(1.7,1.35,1.1)
-	unit(e.kind,p+Vector2(45*e.hit,0),w, sin(e.t*3.1+e.phase)*0.07 + 0.7*e.hit,tint)
+	if e.kind == Run.Foe.CORSAIR:
+		crew(3,p+Vector2(45*e.hit,0),w*1.16,.045*sin(e.t*2.1)+.5*e.hit,tint)
+	else:
+		unit(e.kind,p+Vector2(45*e.hit,0),w, sin(e.t*3.1+e.phase)*0.07 + 0.7*e.hit,tint)
 	if not boss and (e.hp < e.max or e.kind == Run.Foe.RAM):
 		meter(Rect2(p.x-37,p.y-w*0.5-11,74,15),float(e.hp)/e.max,RED)
 	if e.kind == Run.Foe.BEE and p.x < 812:
 		text("!",p.x,p.y-57,31,RED,6)
+
+func _passage(p: Vector2, height: float):
+	# A constant central opening is shared with the two hull collision checks.
+	var top := p.y-height
+	var bottom := p.y+height
+	var upper := bounds().position.y-35
+	var lower := bounds().end.y+35
+	draw_texture_rect_region(ROCKS,Rect2(p.x-112,upper,224,top-upper+9),GEAR_RECTS[1])
+	draw_texture_rect_region(ROCKS,Rect2(p.x-115,bottom-10,230,lower-bottom+10),GEAR_RECTS[0])
+	draw_circle(p,50,Color("17344272"))
+	draw_arc(p,47,0,TAU,32,MINT,3,true)
+	for j in 2:
+		var a := p + Vector2(16-j*21,0)
+		draw_polyline(PackedVector2Array([a+Vector2(-13,-16),a+Vector2(3,0),a+Vector2(-13,16)]),PAPER,6,true)
+
+func _obstacles(t: float):
+	for obj in run.coast.obstacles:
+		var p: Vector2 = obj.p
+		var pulse := sin(4.4*t)
+		match obj.kind:
+			Coast.Event.GATE:
+				_passage(p, Coast.GATE_ROOM+22)
+			Coast.Event.MINE:
+				draw_circle(p,64+4*pulse,Color("fb303a42"))
+				draw_arc(p,54+3*pulse,0,TAU,44,Color("ff5845d6"),3,true)
+				crew(4,p,101,sin(2.2*t)*.15)
+				if p.x < 670:
+					text("!",p.x,p.y-77,29,PAPER,5,SANS,RED)
+			_:
+				var water: bool = obj.kind == Coast.Event.FLASK
+				var tint := MINT if water else GOLD
+				draw_circle(p,55+5*pulse,Color(tint,.34))
+				draw_circle(p,45,Color("22365ca6"))
+				draw_arc(p,46,0,TAU,36,tint,3,true)
+				if water:
+					crew(5,p,78+4*pulse,sin(t*3)*.10)
+				else:
+					gear(3,p,84+4*pulse,sin(t*3)*.12)
+				for j in 3:
+					jewel(p+Vector2.from_angle(j*2.09+t*.97)*(55+pulse*5),5.0,PAPER)
+
+func _grapple():
+	if run.hook.is_empty():
+		return
+	var p: Vector2 = run.hook.p
+	var origin: Vector2 = run.hook.boss.p - Vector2(81,0)
+	if run.hook.windup > 0:
+		var s := absf(sin(run.journey*10))
+		draw_rect(Rect2(0,p.y-64,p.x,128),Color(1,.08,.04,.16 + .10*s))
+		for y in [-64,64]:
+			draw_dashed_line(Vector2(0,p.y+y),p+Vector2(0,y),Color("ff7144"),4,21)
+		text("КРЮК!",627,p.y,31,PAPER,6,SANS,Color("921025"))
+	else:
+		draw_line(p,origin,DARK,10,true)
+		draw_dashed_line(p,origin,GOLD,5,12)
+	gear(2,p,102,.05*sin(run.journey*18))
 
 func _effects():
 	for f in sparks:
@@ -112,6 +216,16 @@ func _effects():
 		var p: Vector2 = f.p
 		var flash := pow(1.0-u, 2)
 		var tone := RED if f.type == "hurt" else MINT if f.type == "sun" else GOLD
+		if f.type == "warning":
+			continue
+		if f.type in ["pickup","gate","shield","heal","dodge","miss","barrier"]:
+			var words := {"pickup":"+1", "gate":"Чисто!", "shield":"Щит", "heal":"+%d"%f.value,
+				"dodge":"Уворот", "miss":"Мимо", "barrier":"Щит готов"}
+			var color := RED if f.type == "miss" else MINT
+			text(words[f.type],maxf(68,p.x),p.y-84-u*69,27,Color(color,1.0-u*u),5)
+			if f.type != "miss":
+				draw_arc(p,42+u*100,0,TAU,54,Color(MINT,flash),7.0*flash+1,true)
+			continue
 		if f.type in ["sun","blast"]:
 			var spread := 1180.0 if f.type == "sun" else 165.0
 			var r := spread*(1.0-flash)
@@ -136,9 +250,12 @@ func _draw():
 		return
 	var t := run.journey
 	_desert(t)
+	if run.coast:
+		_obstacles(t)
 	_convoy(t)
 	for e in run.foes:
 		_enemy(e)
+	_grapple()
 	if run.trigger:
 		var dest := run.target()
 		var r := 35.0 if run.lock.is_empty() or run.lock.hp <= 0 else float(run.lock.r)+9
@@ -154,6 +271,11 @@ func _draw():
 		draw_circle(ball.p,12, Color("f04fe8"))
 		draw_circle(ball.p,7, Color("fff2fc"))
 	for ball in run.shots:
+		if ball.has("ally"):
+			draw_line(ball.p,ball.p-ball.v*.056,Color("1bbcbaae"),12)
+			draw_circle(ball.p,9,MINT)
+			draw_circle(ball.p,5,PAPER)
+			continue
 		draw_line(ball.p,ball.p-ball.v*0.043,Color("ff7a0bcb"),14)
 		draw_line(ball.p,ball.p-ball.v*0.038,Color("fff8a1"),6)
 		draw_circle(ball.p,12,DARK)

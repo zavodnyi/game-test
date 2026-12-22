@@ -6,8 +6,13 @@ const SEA := Color("097a7c")
 const LIGHT_BLUE := Color("ace0dd")
 const LAMP := Color("ffdfa0")
 const LIGHT_INK := Color("314363")
-const SUN_BUTTON := Vector2(109,595)
-enum Page { HOME, HELP, SAIL, STOP, PAUSE, TALLY, YARD, CONFIRM }
+const SUN_BUTTON := Vector2(1168,587)
+const HELM_END := 398.0
+const STOPS := [Vector2(165,399), Vector2(342,251), Vector2(537,403),
+		Vector2(727,200), Vector2(910,393), Vector2(1100,223)]
+enum Page { HOME, HELP, SAIL, STOP, PAUSE, TALLY, YARD, CONFIRM, CHART, ESCORT }
+var selected := 0
+var first_award := 0
 var page := Page.HOME
 var captain := Profile.new()
 var trip: Run
@@ -112,15 +117,112 @@ func _home():
 	background(COVER)
 	var x := 267.0
 	_logo()
-	button("start","В бурю" if storm else "В путь",x,487,340,86,SAIL,37)
-	button("yard","Верфь",x,594,291,70)
+	button("chart","Кампания",x,472,368,80,SAIL,34)
+	button("start","Рейс в бурю" if storm else "Большой рейс",x,568,324,67,SEA,27)
+	button("yard","Верфь",x,653,256,61,BASE,26)
 	_settings(64,58)
 	circle_button("help",Vector2(236,58),"?")
 	_wallet(1160,54,captain.wallet)
 	if captain.wins:
 		button("difficulty","Обычный рейс" if storm else "Буря  +180",464,56,238,60,BASE,22)
 	if captain.runs:
-		text("Доставок  %d    •    Рекорд  %d" % [captain.wins,captain.best],x,675,20,PAPER,4)
+		box(Rect2(881,643,357,47),Color("14233ad9"),23)
+		text("Доставок  %d    •    Рекорд  %d" % [captain.wins,captain.best],1059,666,21,PAPER)
+
+func _marker(at: Vector2, i: int, unlocked: bool):
+	var focus := i == selected
+	var r := 42.0 if focus else 33.0
+	var center := at
+	if focus:
+		draw_circle(at,56+sin(timer*4)*4,Color("fff1a074"))
+		draw_arc(at,51+sin(timer*4)*3,0,TAU,54,PAPER,3,true)
+		var pin := at + Vector2(0,-71+sin(3*timer)*4)
+		jewel(pin,13,DARK)
+		jewel(pin,10,GOLD)
+	draw_circle(center+Vector2(0,5),r+4,DARK)
+	draw_circle(center,r+3,DARK)
+	draw_circle(center,r,GOLD if unlocked else Color("b1b3ac"))
+	draw_circle(center,r-4,Color("b7442e") if i == 5 and unlocked else TEAL if unlocked else BASE)
+	draw_arc(center,r-8,PI,TAU,32,Color("ffeaaf62"),3,true)
+	if unlocked:
+		text(str(i+1),at.x,at.y,33 if focus else 26,PAPER,4)
+	else:
+		draw_arc(at+Vector2(0,-4),9,PI,TAU,18,Color("c5c6bb"),4,true)
+		box(Rect2(at+Vector2(-13,-5),Vector2(26,20)),Color("c5c6bb"),4)
+		draw_circle(at+Vector2(0,4),3,BASE)
+	if captain.stars[i] or focus:
+		box(Rect2(center+Vector2(-49,31),Vector2(98,36)),DARK,18,GOLD,2)
+		stars(center+Vector2(0,49),captain.stars[i],29)
+	zone("job%d"%i,Rect2(at-Vector2(56,56),Vector2(112,122)))
+
+func _chart():
+	draw_texture_rect(CHART,bounds(),false)
+	for j in 17:
+		var light := sin(2.5*timer+j*4.4)
+		var here := Vector2(1126+fmod(j*123.7,145.0),399+fmod(j*58.1,100))
+		if light > 0:
+			jewel(here,light*4.8,Color(PAPER,light))
+	var open := captain.unlocked()
+	var pos: Array[Vector2] = []
+	for v in STOPS:
+		var at: Vector2 = bounds().position+v*get_viewport_rect().size/Vector2(1280,720)
+		pos.append(Vector2(at.x,clampf(at.y,198,414)))
+	for i in range(1,pos.size()):
+		var a := pos[i-1]
+		var b := pos[i]
+		var n := maxi(2,roundi(a.distance_to(b)/21.0))
+		for j in range(1,n):
+			var t := float(j)/n
+			var dot := a.lerp(b,t)+Vector2(0,29*sin(PI*t))
+			draw_circle(dot,6,Color("422330da"))
+			draw_circle(dot,4,GOLD if i<=open else Color("e6c6a9"))
+	for i in pos.size():
+		_marker(pos[i],i,i<=open)
+	circle_button("home",Vector2(65,57),"back")
+	_wallet(1150,55,captain.wallet)
+	frame(Rect2(373,17,534,83),BASE,38)
+	text("Янтарный берег",573,56,40,PAPER,0,SERIF)
+	gear(5,Vector2(774,57),40)
+	text("%d / 18"%captain.total_stars(),834,57,21,GOLD)
+	var award: int = Coast.FIRST_CLEAR[selected]
+	frame(Rect2(49,505,1182,185),BASE,27)
+	text(Coast.LABELS[selected],335,546,34,GOLD)
+	text(Coast.TASKS[selected],335,599,24)
+	var special: String = Coast.MASTERY[selected]
+	gear(5,Vector2(335-SANS.get_string_size(special,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x*.5-18,649),26)
+	text(special,346,649,20,LIGHT_BLUE)
+	var r := Rect2(611,529,286,136)
+	box(r,TEAL if pressed.values().has("escort") else LIGHT_INK,19,LIGHT_BLUE,2)
+	crew(captain.wing,Vector2(675,594+sin(timer*2.7)*3),111)
+	text(Coast.CREW[captain.wing],799,573,23,PAPER)
+	text("Сменить",799,618,21,MINT)
+	zone("escort",r)
+	if captain.stars[selected]:
+		stars(Vector2(1056,561),captain.stars[selected],42)
+	else:
+		icon(0,Vector2(949,558),36)
+		text("+%d за победу"%award,1072,558,23,GOLD)
+	button("sail","В путь",1055,626,250,72,SAIL,31)
+
+func _escort():
+	draw_texture_rect(CHART,bounds(),false)
+	veil()
+	circle_button("chart",Vector2(65,57),"back")
+	text("Корабль сопровождения",640,76,57,GOLD,7,SERIF)
+	text("Выбери помощника на этот рейс",640,138,25,PAPER,4)
+	for i in 3:
+		var x := 264+376*i
+		var active := i == captain.wing
+		var rect := Rect2(x-173,188,346,455)
+		frame(rect,Color("114354") if active else BASE,24,GOLD if active else LIGHT_BLUE)
+		crew(i,Vector2(x,304+sin(timer*2+i)*5),196)
+		text(Coast.CREW[i],x,432,32,GOLD)
+		var lines: Array = Coast.PERKS[i]
+		text(lines[0],x,481,22)
+		text(lines[1],x,515,20,LIGHT_BLUE)
+		var key := "wing%d"%i
+		button(key,"В строю" if active else "Выбрать",x,582,218,63,SEA if active else SAIL,24)
+		zone(key,rect)
 
 func veil():
 	draw_rect(bounds(),Color("0a1429b5"))
@@ -165,15 +267,46 @@ func _help():
 	frame(Rect2(194,64,892,594))
 	text("Как играть",640,132,52,GOLD,0,SERIF)
 	var guides := [
-		[1,"Удерживай палец на враге, чтобы стрелять.","Веди по экрану, чтобы сменить цель."],
-		[7,"Вспышка бьёт по всем и гасит вражеские заряды.","Когда солнце загорится, нажми на него."],
+		[3,"Слева веди пальцем вверх и вниз.","Держи палец на экране для автоогня."],
+		[1,"Справа удерживай цель для быстрой стрельбы.","Ядрами можно сбивать фиолетовые заряды."],
+		[7,"Вспышка бьёт по всем и гасит заряды.","Нажми на солнце, когда оно загорится."],
 		[5,"На привале выбери улучшение или груз.","Груз привлекает пиратов и окупится на финише."]]
-	for i in 3:
-		var y := 223 + i*116
-		icon(guides[i][0],Vector2(289,y+9),78)
+	for i in guides.size():
+		var y := 202+i*93
+		icon(guides[i][0],Vector2(284,y+9),68)
 		text(guides[i][1],689,y-9,24)
-		text(guides[i][2],689,y+28,23,LIGHT_BLUE)
-	button("home","Понятно",640,585,286,72,SAIL)
+		text(guides[i][2],689,y+25,22,LIGHT_BLUE)
+	button("home","Понятно",640,594,286,65,SAIL)
+
+func _helm():
+	var y := trip.altitude
+	var down := trip.piloting
+	var x := 23
+	# Keep the guide along the edge so a thumb can steer anywhere in the left third.
+	box(Rect2(x-11,Run.HIGH-13,22,Run.LOW-Run.HIGH+26),Color("10213bb0"),11,Color("ffdc8299"),2)
+	for i in 5:
+		var at := Vector2(x,lerpf(Run.HIGH,Run.LOW,i/4.0))
+		jewel(at,4,PAPER)
+	var pos := Vector2(x,y)
+	if down:
+		var dest := Vector2(x,trip.requested)
+		draw_line(pos,dest,MINT,5)
+		draw_circle(dest,9,MINT)
+	for d in [-1,1]:
+		var a := Vector2(x,Run.HIGH-29 if d < 0 else Run.LOW+29)
+		var points := PackedVector2Array([a+Vector2(-10,0),a+Vector2(0,10*d),a+Vector2(10,0)])
+		draw_polyline(points,DARK,8,true)
+		draw_polyline(points,PAPER,4,true)
+	draw_circle(pos,19,BASE)
+	gear(4,pos,37,trip.tilt*1.6)
+	if trip.coast:
+		box(Rect2(53,615,248,61),Color("132437eb"),27,GOLD,2)
+		crew(trip.wing,Vector2(92,642),65)
+		text(Coast.CREW[trip.wing],201,635,19)
+		var cycle: float = [1.48,16,10][trip.wing]
+		meter(Rect2(136,651,129,15),1.0-trip.wing_timer/cycle,MINT)
+	else:
+		text("Высота",102,634,22,PAPER,5)
 
 func _hud():
 	box(Rect2(49,31,255,52),BASE,25,GOLD,2)
@@ -181,35 +314,49 @@ func _hud():
 	meter(Rect2(100,39,194,36),float(trip.hp)/trip.max_hp,Color("21c994") if trip.hp>31 else RED)
 	text("%d / %d" % [trip.hp,trip.max_hp],196,56,22,PAPER,4)
 	box(Rect2(409,24,462,64),Color("19233bea"),25,Color("ffde89"),2)
-	text("%d / 3   •   %s"%[trip.leg+1, Run.NAMES[trip.leg]],640,45,24)
-	for i in 3:
-		var x := 441+i*138
+	text("%d / %d   •   %s"%[trip.leg+1,trip.legs(),trip.title()],640,45,24)
+	var span := 414.0/trip.legs()
+	for i in trip.legs():
+		var x := 441+i*span
 		var f := 1.0 if i<trip.leg else trip.progress() if i==trip.leg else 0.0
-		box(Rect2(x,68,124,7),Color("47566b"),4)
+		box(Rect2(x,68,span-14,7),Color("47566b"),4)
 		if f > 0.01:
-			box(Rect2(x,68,124*f,7),GOLD,4)
+			box(Rect2(x,68,(span-14)*f,7),GOLD,4)
 	_wallet(1044,55,trip.gold)
-	circle_button("pause", Vector2(1207,56),"pause")
+	circle_button("pause", Vector2(1197,56),"pause")
+	_helm()
 	var ready := trip.charge == Run.SUN_MAX
 	zone("sun",Rect2(SUN_BUTTON - Vector2(69,69),Vector2(138,138)))
 	draw_circle(SUN_BUTTON,64,DARK)
 	draw_arc(SUN_BUTTON,56,-PI/2,-PI/2+TAU*(trip.charge/100.0),60,GOLD if ready else MINT,8,true)
 	icon(7,SUN_BUTTON,95+7*sin(timer*5) if ready else 81,Color.WHITE if ready else Color("a29992"))
 	if not ready:
-		text("%d%%"%trip.charge,109,593,26,PAPER,7)
-	text("Вспышка",109,675,21,PAPER,5)
+		text("%d%%"%trip.charge,SUN_BUTTON.x,SUN_BUTTON.y,26,PAPER,7)
+	text("Вспышка",SUN_BUTTON.x,670,21,PAPER,5)
+	var boss := false
 	for e in trip.foes:
-		if e.kind==Run.Foe.ADMIRAL:
+		if e.kind in [Run.Foe.ADMIRAL,Run.Foe.CORSAIR]:
+			boss = true
 			meter(Rect2(425,107,430,33),float(e.hp)/e.max,Color("d14762"))
-			text("Адмирал  •  %d" % e.hp,640,123,20,PAPER,4)
-	if trip.leg == 0 and trip.time < 8 and trip.defeated < 2:
-		_hint("Удерживай палец на враге, чтобы стрелять")
-	elif ready and trip.leg == 0:
-		_hint("Нажми на солнце, чтобы ударить по всем")
+			var title := "Адмирал" if e.kind == Run.Foe.ADMIRAL else "Красный корсар"
+			text("%s  •  %d"%[title,e.hp],640,123,20,PAPER,4)
+	if trip.coast and not boss:
+		var done: bool = trip.coast.mastered() if trip.coast.job in [0,3,5] else trip.coast.success()
+		box(Rect2(497,98,286,43),Color("152440e8"),21)
+		text(trip.coast.counter(),640,119,21,MINT if done else GOLD,2)
+	if trip.leg == 0 and trip.time < 5:
+		var hint := "Слева меняй высоту, справа целься"
+		if trip.coast:
+			hint = ["Слева веди вверх-вниз для манёвра и автоогня","Веди оба корабля через зелёные кольца",
+				"Подлетай к флягам и обходи мины","Прибереги вспышку для роя ос",
+				"Лови фонари и проходи через кольца","Уходи от мин. У крепости жди крюк!"][trip.coast.job]
+		_hint(hint)
+	elif trip.leg == 0 and trip.time < 10 and (not trip.coast or trip.coast.job==0):
+		_hint("Держи палец на враге для быстрого огня")
+	elif ready and trip.leg == 0 and trip.time < 19:
+		_hint("Вспышка поражает всех врагов")
 	elif trip.leg > 0 and trip.time < 2.5:
 		_hint("Пиратов больше  •  Груз +%d" % (trip.cargo * Run.FREIGHT_VALUE) if trip.cargo else "Пираты приближаются")
-	elif trip.leg == 0 and trip.time > 9 and trip.time < 14:
-		_hint("Вражеские заряды можно сбить ядром")
 
 func _hint(s: String):
 	var w := SANS.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x + 59
@@ -234,7 +381,8 @@ func _camp():
 		text(m[1].split("\n")[1],x,489,22)
 		button(key,"Рискнуть" if rich else "Выбрать",x,551,215,62,SAIL if rich else SEA,25)
 		zone(key,r)
-	text("Впереди  •  "+Run.NAMES[trip.leg+1],640,664,24,PAPER,5)
+	var onward: String = Coast.TASKS[trip.coast.job] if trip.coast else "Впереди  •  "+Run.NAMES[trip.leg+1]
+	text(onward,640,664,24,PAPER,5)
 
 func _pause():
 	veil()
@@ -248,6 +396,9 @@ func _result():
 	veil()
 	var won := trip.phase == Run.Phase.DELIVERED
 	frame(Rect2(291,50,698,621))
+	if trip.coast:
+		_story_result(won)
+		return
 	icon(5 if won else 2,Vector2(640,146),135)
 	text("Караван прибыл!" if won else "Рейс окончен",640,257,51,GOLD,0,SERIF)
 	text("Пиратов побеждено  %d    •    Участок  %d / 3" % [trip.defeated,trip.leg+1],640,323,23)
@@ -259,20 +410,53 @@ func _result():
 		text("Включая 180 монет за бурю",640,365,22,MINT)
 	icon(0,Vector2(556,428),61)
 	text("+%d" % (trip.gold+ (bonus if awarded else 0)),673,427,49,GOLD)
+	_payout()
+	if not ad_wait:
+		button("home","В порт",481,597,258,71,SEA)
+		button("start","Ещё рейс",799,597,258,71,SAIL)
+
+func _story_result(won: bool):
+	var mission: int = trip.coast.job
+	var missed := trip.phase == Run.Phase.MISSED
+	var title := "Задание выполнено!" if won else "Цель не выполнена" if missed else "Рейс окончен"
+	if won and mission == Coast.Job.CORSAIR:
+		title = "Берег свободен!"
+	text(title,640,108,49,GOLD,0,SERIF)
+	text(Coast.LABELS[mission],640,167,28,PAPER)
+	if won:
+		stars(Vector2(640,243),trip.stars(),88)
+		text("Финиш     •     Прочность от 60%     •     Мастерство",640,312,21,LIGHT_BLUE)
+		if first_award:
+			text("Включая %d монет за первую победу"%first_award,640,362,22,MINT)
+		elif not trip.coast.mastered():
+			text(Coast.MASTERY[mission],640,362,22,LIGHT_BLUE)
+		else:
+			text("Побеждено врагов  %d"%trip.defeated,640,362,22,LIGHT_BLUE)
+	else:
+		icon(2,Vector2(640,243),111)
+		text(Coast.TASKS[mission],640,324,24)
+		text(trip.coast.counter(),640,368,23,LIGHT_BLUE)
+	icon(0,Vector2(555,428),60)
+	text("+%d" % (trip.gold+(bonus if awarded else 0)),673,427,47,GOLD)
+	_payout()
+	if not ad_wait:
+		button("retry","Повторить",481,597,258,71,SEA if won else SAIL,26)
+		button("chart","К карте",799,597,258,71,SAIL if won else SEA)
+
+func _payout():
 	if awarded:
 		text("Бонус за видео получен",640,506,25,MINT)
 	elif ad_wait:
 		text("Загрузка видео…",640,506,25,LIGHT_BLUE)
 	elif bonus and ad_available:
 		button("reward",("Тест • " if demo else "")+"За видео +%d монет"%bonus,640,505,456,65,SEA,24)
-	if not ad_wait:
-		button("home","В порт",481,597,258,71,SEA)
-		button("start","Ещё рейс",799,597,258,71,SAIL)
 
 func _draw():
 	targets.clear()
 	match page:
 		Page.HOME: _home()
+		Page.CHART: _chart()
+		Page.ESCORT: _escort()
 		Page.YARD, Page.CONFIRM: _workshop()
 		Page.HELP: _help()
 		Page.SAIL: _hud()

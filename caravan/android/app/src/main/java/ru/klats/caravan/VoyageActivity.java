@@ -6,10 +6,20 @@ import org.godotengine.godot.GodotActivity;
 import org.godotengine.godot.plugin.GodotPlugin;
 import org.godotengine.godot.plugin.SignalInfo;
 import org.godotengine.godot.plugin.UsedByGodot;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.Set;
 
 public final class VoyageActivity extends GodotActivity {
+    // This host loads a resource pack without Godot's APK launcher flags.
+    // Ask Godot to keep Android's navigation buttons off the playfield.
+    @Override public List<String> getCommandLine() {
+        List<String> args = new ArrayList<>(super.getCommandLine());
+        if (!args.contains("--fullscreen")) args.add("--fullscreen");
+        return args;
+    }
+
     @Override public Set<GodotPlugin> getHostPlugins(Godot engine) {
         return Collections.singleton(new BonusPlugin(engine, this));
     }

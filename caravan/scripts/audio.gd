@@ -1,6 +1,9 @@
 extends Node
 
-const CUES := ["tap","buy","fire","hit","kill","hurt","magic","sun","camp","win","loss"]
+const CUES := ["tap","buy","fire","hit","kill","hurt","magic","sun","camp","win","loss",
+	"gate","pickup","shield","heal","warning"]
+const TRACKS := [preload("res://sound/road.ogg"),preload("res://sound/lagoon.ogg"),
+	preload("res://sound/raid.ogg")]
 var players := {}
 var music := AudioStreamPlayer.new()
 var enabled := true
@@ -14,9 +17,14 @@ func _ready():
 		p.volume_db = -10 if key in ["fire", "kill", "hit"] else -5
 		add_child(p)
 		players[key] = p
-	music.stream = preload("res://sound/road.ogg")
+	music.stream = TRACKS[0]
 	music.volume_db = -11.0
 	add_child(music)
+
+func theme(index: int):
+	if music.stream != TRACKS[index]:
+		music.stop()
+		music.stream = TRACKS[index]
 
 func sync(profile, muted: bool):
 	suspended = muted
