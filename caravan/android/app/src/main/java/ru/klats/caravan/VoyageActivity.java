@@ -20,6 +20,26 @@ public final class VoyageActivity extends GodotActivity {
         return args;
     }
 
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) enterPlayfield();
+    }
+
+    @Override public void onGodotSetupCompleted() {
+        super.onGodotSetupCompleted();
+        runOnUiThread(this::enterPlayfield);
+    }
+
+    private void enterPlayfield() {
+        // On Android 15 the window may still show the navigation bar when
+        // Godot already considers itself fullscreen. Reapply the insets
+        // after setup and on return from background or a rewarded video.
+        Godot engine = getGodot();
+        if (engine != null && hasWindowFocus() && !isFinishing() && !isDestroyed()) {
+            engine.enableImmersiveMode(true, true);
+        }
+    }
+
     @Override public Set<GodotPlugin> getHostPlugins(Godot engine) {
         return Collections.singleton(new BonusPlugin(engine, this));
     }
