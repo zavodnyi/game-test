@@ -1,0 +1,84 @@
+extends Node2D
+# All layout and hit rectangles use the same local coordinates.
+const Run = preload("res://scripts/voyage.gd")
+const SANS: Font = preload("res://art/RussoOne.ttf")
+const SERIF: Font = preload("res://art/Alegreya.ttf")
+const ITEMS = preload("res://art/items.png")
+const SUNSHIP = preload("res://art/sunship.png")
+const FLEET = preload("res://art/fleet.png")
+const COVER = preload("res://art/cover.png")
+const OASIS = preload("res://art/oasis.png")
+const CENTRE := Vector2(640, 360)
+const PAPER := Color("fff3cf")
+const GOLD := Color("ffce59")
+const DARK := Color("281829")
+const INK := Color("182439")
+const BASE := Color("132437")
+const TEAL := Color("086f77")
+const MINT := Color("77fbd5")
+const RED := Color("f95545")
+const ICON_RECTS := [
+	Rect2(19,31,363,370), Rect2(402,46,417,351), Rect2(849,9,398,393),
+	Rect2(30,420,352,389), Rect2(382,437,418,349), Rect2(834,426,407,379),
+	Rect2(17,840,383,378), Rect2(405,805,439,425), Rect2(862,820,374,408)
+]
+var styles := {}
+
+func bounds() -> Rect2:
+	return Rect2(-position, get_viewport_rect().size)
+
+func background(tex: Texture2D):
+	var area := bounds()
+	var size := Vector2(maxf(area.size.x, area.size.y * 16.0 / 9.0), area.size.y)
+	draw_texture_rect(tex, Rect2(CENTRE - size / 2, size), false)
+
+func text(s: String, x: float, y: float, px: int, color := PAPER, edge := 0, font := SANS, edge_color := DARK):
+	var pos := Vector2(roundf(x - font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x * 0.5),
+		roundf(y + (font.get_ascent(px) - font.get_descent(px)) * 0.5))
+	if edge > 0:
+		draw_string_outline(font, pos, s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, edge, edge_color)
+	draw_string(font, pos, s, HORIZONTAL_ALIGNMENT_LEFT, -1, px, color)
+
+func icon(id: int, pos: Vector2, width: float, tint := Color.WHITE):
+	var r: Rect2 = ICON_RECTS[id]
+	var size := r.size * width / maxf(r.size.x, r.size.y)
+	draw_texture_rect_region(ITEMS, Rect2(pos - size * 0.5, size), r, tint)
+
+func unit(id: int, pos: Vector2, w: float, angle: float, tint := Color.WHITE):
+	draw_set_transform(pos, angle)
+	var rect := Rect2(-w * 0.5, -w * 0.5, w, w)
+	if id == -1:
+		draw_texture_rect(SUNSHIP, rect, false, tint)
+	else:
+		var col := id % 3
+		var row := id / 3
+		draw_texture_rect_region(FLEET, rect, Rect2(512*col, 512*row, 512, 512), tint)
+	draw_set_transform(Vector2.ZERO)
+
+func box(rect: Rect2, fill: Color, radius := 16, stroke := Color.TRANSPARENT, border := 0):
+	var key := [fill, radius, stroke, border]
+	if not styles.has(key):
+		var style := StyleBoxFlat.new()
+		style.bg_color = fill
+		style.set_corner_radius_all(radius)
+		style.set_border_width_all(border)
+		style.border_color = stroke
+		styles[key] = style
+	draw_style_box(styles[key], rect)
+
+func frame(r: Rect2, fill := BASE, radius := 26, outline := Color("f9ba52")):
+	box(Rect2(r.position + Vector2(0,5),r.size).grow(3), DARK, radius+2)
+	box(r.grow(2), DARK, radius+1)
+	box(r, fill, radius, outline, 3)
+	box(r.grow(-8), Color.TRANSPARENT, radius-6, Color("fbd7913a"), 1)
+
+func jewel(at: Vector2, radius: float, fill := GOLD):
+	draw_colored_polygon(PackedVector2Array([at+Vector2.UP*radius, at+Vector2.RIGHT*radius,
+		at+Vector2.DOWN*radius, at+Vector2.LEFT*radius]), fill)
+
+func meter(rect: Rect2, percent: float, tint: Color):
+	box(rect,Color("1f1a2a"),14,Color("815741"),2)
+	var w := maxf((rect.size.x - 8) * clampf(percent,0,1),0)
+	if w > 1:
+		box(Rect2(rect.position+Vector2(4,4), Vector2(w,rect.size.y-8)), tint, 9)
+		box(Rect2(rect.position+Vector2(6,5), Vector2(maxf(w-4,0),3)), Color(1,1,1,0.28), 2)

@@ -1,0 +1,17 @@
+node_modules/
+dist/
+android/.gradle/
+android/**/build/
+android/build/
+android/local.properties
+*.jks
+*.keystore
+*.p12
+*.apk
+*.aab
+*.idsig
+.godot/
+*.iml
+.idea/
+*.log
+.DS_Store

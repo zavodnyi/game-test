@@ -1,0 +1,70 @@
+plugins { id 'com.android.application' }
+
+def unit = providers.gradleProperty('caravanRewardUnit').getOrElse('')
+if (!unit.isEmpty() && !(unit ==~ /R-M-[0-9]+-[0-9]+/)) {
+    throw new GradleException('Expected an Android reward unit R-M-…-…')
+}
+android {
+    namespace 'ru.klats.caravan'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'ru.klats.caravan'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '0.1.0'
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
+    }
+    buildTypes {
+        debug {
+            applicationIdSuffix '.test'
+            versionNameSuffix '-test'
+            buildConfigField 'String', 'REWARD_UNIT', '"demo-rewarded-yandex"'
+        }
+        release {
+            buildConfigField 'String', 'REWARD_UNIT', '"' + unit + '"'
+        }
+    }
+    buildFeatures { buildConfig true }
+    packaging { jniLibs { useLegacyPackaging = true } }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    androidResources {
+        // Godot stores its imported textures in the hidden .godot directory.
+        ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~'
+        noCompress += ['ctex','res','scn','ogg','wav']
+    }
+    sourceSets.main.assets.srcDir layout.buildDirectory.dir('game')
+    sourceSets.main.res.srcDir layout.buildDirectory.dir('icons')
+}
+dependencies {
+    implementation 'org.godotengine:godot:4.7.2.stable'
+    implementation 'androidx.fragment:fragment:1.8.6'
+    implementation 'com.yandex.android:mobileads:8.6.0'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.mockito:mockito-core:5.16.0'
+}
+
+def game = rootProject.file('build/game.zip')
+def stageGame = tasks.register('stageGame', Sync) {
+    from { zipTree(game) }
+    into layout.buildDirectory.dir('game')
+    doFirst {
+        if (!game.exists()) throw new GradleException('Export the Godot pack first (build.sh)')
+    }
+}
+tasks.named('preBuild').configure { dependsOn stageGame }
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    doFirst {
+        if (unit.isEmpty()) throw new GradleException('Set -PcaravanRewardUnit=R-M-…-… for release')
+    }
+}
+
+// Reuse the ship art without committing a second copy or requiring symlinks.
+def icons = tasks.register('stageIcon', Sync) {
+    from rootProject.file('../art/sunship.png')
+    into layout.buildDirectory.dir('icons/drawable-nodpi')
+}
+tasks.named('preBuild').configure { dependsOn icons }

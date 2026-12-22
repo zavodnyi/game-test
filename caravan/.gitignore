@@ -1,0 +1,4 @@
+.godot/
+android/.gradle/
+android/**/build/
+android/local.properties
