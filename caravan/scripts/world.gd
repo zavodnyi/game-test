@@ -2,6 +2,7 @@ extends "res://scripts/cliff_world.gd"
 
 var sparks: Array[Dictionary] = []
 var rumble := 0.0
+const SILK = preload("res://art/silk.png")
 const LAGOON = preload("res://art/ocean.png")
 const FORT = preload("res://art/fort.png")
 const SCENERY := [OASIS, preload("res://art/cliffs.png"), preload("res://art/gates.png")]
@@ -37,6 +38,12 @@ func _desert(t: float):
 	var scene := run.place()
 	var water := scene in [Coast.Place.WELLS,Coast.Place.BEACON,Coast.Place.FORT]
 	var canvas := Rect2(area.position-Vector2(12+scroll,12),bg)
+	if scene in [Coast.Place.BAZAAR,Coast.Place.NIGHT]:
+		draw_texture_rect_region(SILK,canvas,Rect2(0,668 if scene==Coast.Place.NIGHT else 1,1182,660))
+		_shimmer(t,scene)
+		for j in 35:
+			jewel(Vector2(fposmod(j*175.71-t*43,1920)-240,150+10*j+sin(t+j)*30),3+sin(t+j),Color("fff1a7be"))
+		return
 	if scene >= Coast.Place.AQUEDUCT:
 		_cliffs(canvas,t,scene)
 		return
@@ -99,7 +106,7 @@ func _convoy(t: float):
 		if i == 0 and run.wing >= 0:
 			crew(run.wing,tow,w,.04*sin(t*2.7)+run.tilt*.08)
 		else:
-			if run.coast and run.coast.job>=Coast.PER_REGION:
+			if run.coast and Coast.cliffs(run.coast.job):
 				scarlet(5,tow,w*1.17,.055*sin(t*2.3))
 			else:
 				unit(0,tow,w,0.055*sin(2.3*t+i))
@@ -111,10 +118,27 @@ func _convoy(t: float):
 		for j in 3:
 			var angle := fposmod(t*1.1 + j*.82,2.46)-1.23
 			jewel(ship+Vector2.from_angle(angle)*141,4,MINT)
+	if run.coast:
+		var d := run.coast.log
+		if d.merchant>0:
+			var merchant := Vector2(158,clampf(run.tow_y+125,345,529)+5*sin(t*2))
+			draw_line(merchant,ship,Color("d6a64c"),4)
+			vessel(4,merchant,132,sin(t*1.7)*0.07)
+			meter(Rect2(merchant-Vector2(45,76),Vector2(90,14)),d.merchant*.01,MINT)
+		if run.coast.job==Coast.Job.SILK and run.coast.risky:
+			stamp(2,run.escort()+Vector2(0,66),57)
+	for j in 13:
+		var k := fposmod(t*1.6+j/13.0,1.0)
+		var hue: Color = [MINT,Color("5af4ff"),RED,GOLD][run.skin]
+		jewel(ship+Vector2(-110*k,118-12*k+7*sin(12*k)),7*(1-k),Color(hue,1-k))
 	var kick := maxf(0.0,run.volley-run.reload+0.12)*63.0
 	_hover(ship,249,false,t)
-	unit(-1, ship - Vector2(kick,0), 249, sin(1.8*t)*0.036-kick*0.007+run.tilt*.14,
+	vessel(run.skin, ship - Vector2(kick,0), 249, sin(1.8*t)*0.036-kick*0.007+run.tilt*.14,
 		Color(1,.51,.42) if run.hull_time > 0.1 else Color.WHITE)
+	if run.gun:
+		var pivot := ship+Vector2(83-kick,12)
+		var angle := clampf((run.target()-pivot).angle(),-0.7,0.7) if run.trigger else -0.07
+		weapon(run.gun,pivot,96,angle)
 	if run.aimed():
 		var dest := run.target()
 		var dir := run.muzzle().direction_to(dest)
@@ -147,7 +171,10 @@ func _enemy(e: Dictionary):
 		for i in range(-2,3):
 			var a := p + Vector2(32*i,side*(49+8*abs(i)))
 			draw_line(a,a+Vector2(0,side*(114-10*abs(i))),Color("ffebb2a9"),4,true)
-	if e.kind == Run.Foe.CORSAIR:
+	if e.get("role","")=="courier":
+		vessel(5,p,163,0.04*sin(e.t*3),tint)
+		stamp(0,p-Vector2(0,90),55)
+	elif e.kind == Run.Foe.CORSAIR:
 		crew(3,p+Vector2(45*e.hit,0),w*1.16,.045*sin(e.t*2.1)+.5*e.hit,tint)
 	else:
 		unit(e.kind,p+Vector2(45*e.hit,0),w, sin(e.t*3.1+e.phase)*0.07 + 0.7*e.hit,tint)
@@ -190,6 +217,9 @@ func _obstacles(t: float):
 				if obj.has("evaded") and not obj.evaded:
 					text("!",p.x,p.y-77,29,PAPER,5,SANS,RED)
 			_:
+				if obj.kind>Coast.Event.MINE:
+					_signal_object(obj,t)
+					continue
 				var water: bool = obj.kind == Coast.Event.FLASK
 				var tint := MINT if water else GOLD
 				draw_circle(p,55+5*pulse,Color(tint,.34))
@@ -201,6 +231,28 @@ func _obstacles(t: float):
 					gear(3,p,84+4*pulse,sin(t*3)*.12)
 				for j in 3:
 					jewel(p+Vector2.from_angle(j*2.09+t*.97)*(55+pulse*5),5.0,PAPER)
+
+func _signal_object(obj: Dictionary, t: float):
+	var p: Vector2 = obj.p
+	var tone := MINT if obj.kind in [Coast.Event.LETTER,Coast.Event.CHAIN] else GOLD
+	match obj.kind:
+		Coast.Event.LETTER:
+			stamp(0,p,97)
+		Coast.Event.CHAIN:
+			vessel(4,p+Vector2(45,-51),165)
+			draw_dashed_line(p,p+Vector2(0,210),DARK,9,13)
+			stamp(15,p,87)
+		Coast.Event.FUSE,Coast.Event.RIGGING:
+			vessel(6,p+Vector2(-31,45),159,sin(t*3)*0.1)
+		Coast.Event.HARPOON:
+			draw_dashed_line(p,run.escort()+Vector2(0,113),GOLD,4,10)
+			gear(2,p,98)
+		Coast.Event.SAIL:
+			crew(3,p+Vector2(0,48),187)
+	draw_arc(p,52+3*sin(t*7),0,TAU,40,DARK,9,true)
+	draw_arc(p,52+3*sin(t*7),0,TAU,40,tone,5,true)
+	for j in 4:
+		jewel(p+Vector2.from_angle(PI*j/2+t)*(53+3*sin(t*7)),7,PAPER)
 
 func _grapple():
 	if run.hook.is_empty():
@@ -220,6 +272,12 @@ func _grapple():
 		draw_line(p,origin,DARK,10,true)
 		draw_dashed_line(p,origin,GOLD,5,12)
 	gear(2,p,102,.05*sin(run.journey*18))
+	var node := run.knot()
+	if node!=Vector2.ZERO:
+		draw_circle(node,46,INK)
+		draw_arc(node,47,0,TAU,48,GOLD,7,true)
+		stamp(15,node,87)
+		text("ВЕРНИ КРЮК",node.x,node.y-73,23,GOLD,5)
 
 func _effects():
 	for f in sparks:
@@ -290,6 +348,17 @@ func _draw():
 	_grapple()
 	if run.trigger:
 		var dest := run.target()
+		if run.gun==1:
+			var f := minf(1,run.draw_time/Run.Armory.windup(run))
+			var origin := run.muzzle()
+			draw_dashed_line(origin,origin+origin.direction_to(dest)*1350,Color(MINT,.65),3,18)
+			draw_arc(dest,68,-PI*.5,TAU*f-PI*.5,40,MINT if f>=1 else GOLD,7,true)
+			if f>=1: text("Отпусти",dest.x,dest.y-87,19,MINT,5)
+		elif run.gun==2:
+			var spread := 0.222 if not run.perk else .416
+			for side in [-1,1]:
+				var aim := run.muzzle().direction_to(dest).rotated(spread*side)
+				draw_dashed_line(run.muzzle(),run.muzzle()+aim*493,Color(GOLD,.61),2,17)
 		var focused := run.aimed()
 		var r := float(run.lock.r)+11 if focused else 35.0
 		var tint := GOLD if focused else PAPER
@@ -321,6 +390,12 @@ func _draw():
 		if ball.has("counter"):
 			draw_line(ball.p,ball.p-ball.v*.096,MINT,14,true)
 			scarlet(10,ball.p,98,ball.v.angle()+PI,Color(.7,1.35,1.15))
+			continue
+		if ball.has("pierced"):
+			var dir: Vector2 = ball.v.normalized()
+			draw_line(ball.p,ball.p-dir*95,Color(MINT,.6),10,true)
+			draw_line(ball.p,ball.p-dir*59,PAPER,5,true)
+			jewel(ball.p,12,GOLD)
 			continue
 		if ball.has("ally"):
 			draw_line(ball.p,ball.p-ball.v*.056,Color("1bbcbaae"),12)

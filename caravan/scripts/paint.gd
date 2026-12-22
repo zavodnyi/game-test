@@ -3,6 +3,9 @@ extends Node2D
 const Run = preload("res://scripts/voyage.gd")
 const SANS: Font = preload("res://art/RussoOne.ttf")
 const SERIF: Font = preload("res://art/Alegreya.ttf")
+const SAILS = preload("res://art/sails.png")
+const GUNS = preload("res://art/guns.png")
+const STAMPS = preload("res://art/stamps.png")
 const ITEMS = preload("res://art/items.png")
 const SUNSHIP = preload("res://art/sunship.png")
 const FLEET = preload("res://art/fleet.png")
@@ -116,3 +119,26 @@ func scarlet(id: int, at: Vector2, width: float, angle := 0.0, tint := Color.WHI
 		_sprite(ENEMIES,Rect2(id%3*512,id/3*512,512,512),at,width,angle,tint)
 	else:
 		_sprite(BOSSES,BOSS_RECTS[id-6],at,width,angle,tint)
+
+func stamp(id: int, pos: Vector2, width: float, color := Color.WHITE):
+	# The final row contains five smaller badges.
+	var cols := 4 if id<12 else 5
+	var cell := 1254.0/cols
+	var src := Rect2((id if id<12 else id-12)%cols*cell+1, 313.5*mini(id/4,3)+1, cell-2,311)
+	_sprite(STAMPS,src,pos,width,0.0,color)
+
+func vessel(id: int, pos: Vector2, width: float, angle := 0.0, color := Color.WHITE):
+	if id==0:
+		unit(-1,pos,width,angle,color)
+	else:
+		_sprite(SAILS,Rect2((id-1)%3*512,(id-1)/3*512,512,512),pos,width,angle,color)
+
+func weapon(id: int,pos: Vector2,w: float, angle:=0.0,color:=Color.WHITE):
+	# The bolt tip extends into the next column, above the scattergun carriage.
+	var frames := [[Rect2(0,0,491,498)], [Rect2(492,0,552,276),Rect2(492,276,518,222)],
+		[Rect2(1045,0,491,216),Rect2(1011,216,525,282)]]
+	var origin: float = [248,766,1275][id]
+	draw_set_transform(pos,angle,Vector2.ONE*w/527.0)
+	for frame: Rect2 in frames[id]:
+		draw_texture_rect_region(GUNS,Rect2(frame.position-Vector2(origin,251),frame.size),frame,color)
+	draw_set_transform(Vector2.ZERO)

@@ -1,5 +1,6 @@
 extends "res://scripts/hud.gd"
 
+const Mooring = preload("res://scripts/mooring.gd")
 const World = preload("res://scripts/world.gd")
 const Mixer = preload("res://scripts/audio.gd")
 const STEP := 1.0 / 60
@@ -55,7 +56,7 @@ func _go(next: Page):
 	page = next
 	if page == Page.SAIL:
 		var track := 0
-		if trip.place() in [Coast.Place.WELLS,Coast.Place.BEACON]:
+		if trip.place() in [Coast.Place.WELLS,Coast.Place.BEACON,Coast.Place.BAZAAR,Coast.Place.NIGHT]:
 			track = 1
 		elif trip.place() in [Coast.Place.HIVE,Coast.Place.FORT]:
 			track = 2
@@ -91,21 +92,38 @@ func _notification(what: int):
 		NOTIFICATION_WM_GO_BACK_REQUEST:
 			_back()
 
-func _begin(route_seed := 0, mission := -1):
+func _begin(route_seed := 0, mission := -1, restore := false):
 	if practice:
-		if not demo or mission < Coast.PER_REGION or mission >= Coast.COUNT:
+		if not demo or mission < 0 or mission >= Coast.COUNT:
 			return
-	elif mission > captain.unlocked():
+	elif mission != -1 and not captain.available(mission):
 		return
 	first_award = 0
 	trip = Run.new([2,2,2] if practice else captain.levels,route_seed,storm,mission,
-		trial_wing if practice else captain.wing)
+		trial_wing if practice else captain.wing,
+		trial_gun if practice else captain.gun, captain.traits[trial_gun if practice else captain.gun], captain.skin)
+	if restore:
+		Mooring.restore(trip,captain.camp)
 	trip.effect.connect(_cue)
 	sea.start(trip)
 	accumulator = 0
 	awarded = false
 	settled = false
 	toast_time = 0
+	_go(Page.STOP if trip.phase==Run.Phase.CAMP else Page.SAIL)
+
+func _continue():
+	if not captain.camp.is_empty():
+		practice = false
+		selected = captain.camp.job
+		_begin(1,selected,true)
+
+func _choose(risk := false):
+	if not practice and trip.coast and not captain.camp.is_empty():
+		captain.camp.choice = pending
+		captain.camp.fork = risk
+		_save()
+	trip.choose(pending,risk)
 	_go(Page.SAIL)
 
 func _cue(kind: String, _at: Vector2, _amount: int):
@@ -118,7 +136,7 @@ func _cue(kind: String, _at: Vector2, _amount: int):
 		"barrier","shell": mixer.cue("shield")
 		_: mixer.cue(kind)
 
-func _finish():
+func _finish(abandon := false):
 	if settled:
 		return
 	settled = true
@@ -128,6 +146,29 @@ func _finish():
 		_go(Page.TALLY)
 		mixer.cue("win" if victory else "loss")
 		return
+	var news := ""
+	if trip.coast:
+		var job := trip.coast.job
+		if not victory and not abandon and not captain.camp.is_empty():
+			# The checkpoint still owns the gold. Cashing out now would allow
+			# replaying the first half's reward by repeatedly dying after camp.
+			bonus = 0
+			trip.gold = 0
+			_go(Page.TALLY)
+			mixer.cue("loss")
+			return
+		captain.camp = {}
+		var before := captain.seals
+		captain.seals |= trip.coast.log.seals
+		if victory and trip.coast.mastered():
+			match job:
+				Coast.Job.TENT: captain.seals |= 8
+				Coast.Job.SILK: captain.seals |= 16
+				Coast.Job.CORSAIR: captain.seals |= 32
+		if before != captain.seals:
+			news = "Новая печать в журнале!"
+		if victory and not captain.stars[job] and job in [Coast.Job.MAIL,Coast.Job.TENT]:
+			news = "На верфи открыта " + ("баллиста!" if job==Coast.Job.MAIL else "картечница!")
 	if victory and trip.coast:
 		first_award = captain.mark(trip.coast.job,trip.stars())
 		trip.gold += first_award
@@ -135,6 +176,8 @@ func _finish():
 	_save()
 	bonus = trip.gold / 2
 	_go(Page.TALLY)
+	if news:
+		_notify(news)
 	mixer.cue("win" if victory else "loss")
 
 func _save():
@@ -170,6 +213,9 @@ func _process(dt: float):
 			trip.step(STEP)
 			accumulator -= STEP
 			if trip.phase == Run.Phase.CAMP:
+				if trip.coast and not practice:
+					captain.camp = Mooring.capture(trip)
+					_save()
 				_go(Page.STOP)
 				mixer.cue("camp")
 			elif trip.phase in [Run.Phase.WRECK,Run.Phase.DELIVERED,Run.Phase.MISSED]:
@@ -187,28 +233,55 @@ func _action(key: String):
 			if demo and page == Page.HOME:
 				practice = true
 				trial_wing = captain.wing
+				trial_gun = captain.gun
 				selected = Coast.PER_REGION
 				_go(Page.CHART)
 		"chart":
 			if page == Page.HOME:
 				selected = captain.unlocked()
 			elif page == Page.TALLY and trip.coast:
-				selected = mini(chart_limit(),trip.coast.job + int(trip.phase==Run.Phase.DELIVERED))
+				selected = trip.coast.job
+				var order := Coast.STORY if selected in Coast.STORY else Coast.SIDE.keys()
+				var at := order.find(selected)
+				if trip.phase==Run.Phase.DELIVERED and at+1<order.size() and (practice or captain.available(order[at+1])):
+					selected = order[at+1]
 			_go(Page.CHART)
-		"region":
+		"region","previous":
 			toast_time = 0
-			practice = false
-			selected = mini(captain.unlocked(),Coast.PER_REGION-1) if selected>=Coast.PER_REGION else maxi(captain.unlocked(),Coast.PER_REGION)
+			var idx := posmod(Coast.sheet(selected)+(1 if key=="region" else -1),Coast.PAGES.size())
+			var jobs: Array = Coast.PAGES[idx]
+			selected = jobs[0]
+			for id in jobs:
+				if practice or not captain.available(id): break
+				selected = id
+				if not captain.stars[id]: break
 			_go(Page.CHART)
 		"current":
 			selected = captain.unlocked()
 			_go(Page.CHART)
-		"sail","retry": _begin(0,selected)
+		"sail","retry":
+			if not practice and not captain.camp.is_empty():
+				if key=="retry":
+					_continue()
+				else:
+					_go(Page.REPLACE)
+			else:
+				_begin(0,selected)
+		"continue": _continue()
+		"replace":
+			if page==Page.REPLACE:
+				captain.camp = {}
+				_save()
+				_begin(0,selected)
+		"arsenal","log","skins":
+			if page in [Page.HOME,Page.CHART,Page.YARD]:
+				dock_from = page
+			_go({"arsenal":Page.ARSENAL,"log":Page.LOG,"skins":Page.SKINS}[key])
+		"dock_back": _go(dock_from)
 		"camp": _go(Page.STOP)
 		"detour","assault":
 			if page == Page.FORK:
-				trip.choose(pending,key=="assault")
-				_go(Page.SAIL)
+				_choose(key=="assault")
 		"escort": _go(Page.ESCORT)
 		"difficulty":
 			storm = not storm
@@ -222,7 +295,7 @@ func _action(key: String):
 		"pause": _go(Page.PAUSE)
 		"quit":
 			trip.phase = Run.Phase.WRECK
-			_finish()
+			_finish(true)
 		"resume": _go(Page.SAIL)
 		"sun": trip.sun()
 		"music","audio":
@@ -245,12 +318,29 @@ func _action(key: String):
 		_:
 			if key.begins_with("job") and page == Page.CHART:
 				var id := key.trim_prefix("job").to_int()
-				if id <= chart_limit():
+				if id in Coast.PAGES[Coast.sheet(selected)] and (practice or captain.available(id)):
 					selected = id
 					phase_time = 0
 					toast_time = 0
 				else:
-					_notify("Сначала пройди «%s»" % Coast.LABELS[captain.unlocked()])
+					_notify("Сначала пройди «%s»" % Coast.LABELS[Coast.SIDE.get(id,captain.unlocked())])
+			elif key.begins_with("gun") and page==Page.ARSENAL:
+				var id := key.right(1).to_int()
+				if practice:
+					trial_gun = id
+				elif captain.has_arm(id):
+					captain.gun = id
+					_save()
+			elif key.begins_with("trait") and page==Page.ARSENAL:
+				var id := key[5].to_int()
+				if not practice and captain.has_arm(id):
+					captain.traits[id] = key.right(1).to_int()
+					_save()
+			elif key.begins_with("skin_") and page==Page.SKINS:
+				var id := key.right(1).to_int()
+				if captain.has_skin(id):
+					captain.skin = id
+					_save()
 			elif key.begins_with("wing") and page == Page.ESCORT:
 				if practice:
 					trial_wing = key.right(1).to_int()
@@ -263,8 +353,7 @@ func _action(key: String):
 				if trip.coast and trip.coast.job in Coast.FORKS:
 					_go(Page.FORK)
 				else:
-					trip.choose(pending)
-					_go(Page.SAIL)
+					_choose()
 			elif key.begins_with("upgrade") and page == Page.YARD:
 				pending = key.right(1).to_int()
 				var missing: int = Profile.COSTS[captain.levels[pending]] - captain.wallet
@@ -281,7 +370,8 @@ func _back():
 		Page.SAIL: _go(Page.PAUSE)
 		Page.FORK: _go(Page.STOP)
 		Page.CONFIRM: _go(Page.YARD)
-		Page.ESCORT: _go(Page.CHART)
+		Page.ESCORT,Page.REPLACE: _go(Page.CHART)
+		Page.ARSENAL,Page.LOG,Page.SKINS: _go(dock_from)
 		Page.TALLY:
 			if trip.coast:
 				_action("chart")
@@ -324,7 +414,10 @@ func _input(e: InputEvent):
 		else:
 			if pointer == e.index:
 				pointer = -1
-				trip.stop_shooting()
+				if e.canceled:
+					trip.release_controls()
+				else:
+					trip.stop_shooting()
 			var expected: String = pressed.get(e.index,"")
 			pressed.erase(e.index)
 			if not e.canceled and key != "" and expected == key:

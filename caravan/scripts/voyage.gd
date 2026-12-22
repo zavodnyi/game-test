@@ -44,6 +44,16 @@ const REPAIR_DELAY := 2.0
 const BOSS_SHOT := 20
 const MAGE_SHOT := 16
 const TRAINING_SHOT := 13
+const Armory = preload("res://scripts/armory.gd")
+const Gun = Armory.Gun
+const Dispatch = preload("res://scripts/dispatch.gd")
+var gun := 0
+var perk := 0
+var skin := 0
+var bolts := 0
+var draw_time := 0.0
+var fresh_lock := false
+var duration := 0.0
 var coast: Coast
 var wing: int
 var wing_timer := 0.0
@@ -93,7 +103,10 @@ var installed: Array[int] = []
 var next := 0
 var last_lane := -1
 
-func _init(levels: Array = [0, 0, 0], route_seed: int = 0, challenge := false, job := -1, support := Coast.Ally.SHIELD):
+func _init(levels: Array = [0, 0, 0], route_seed: int = 0, challenge := false, job := -1, support := Coast.Ally.SHIELD, arm := 0, trait_id := 0, outfit := 0):
+	gun = arm
+	perk = trait_id
+	skin = outfit
 	if route_seed:
 		rng.seed = route_seed
 	else:
@@ -113,7 +126,15 @@ func legs() -> int:
 	return 2 if coast else 3
 
 func place() -> int:
-	return Coast.PLACES[coast.job] if coast else leg
+	if not coast:
+		return leg
+	if leg:
+		match coast.job:
+			Coast.Job.MAIL: return Coast.Place.BEACON
+			Coast.Job.SILK: return Coast.Place.BAZAAR if coast.risky else Coast.Place.ROCKS
+	if coast.job==Coast.Job.CORSAIR and not leg:
+		return Coast.Place.WELLS
+	return Coast.PLACES[coast.job]
 
 func title() -> String:
 	return Coast.LABELS[coast.job] if coast else NAMES[leg]
@@ -131,7 +152,11 @@ func _plan_leg() -> void:
 	var formations: Array = WAVES[leg].duplicate()
 	if coast:
 		coast.start_leg(leg)
-		formations = coast.waves(leg)
+		if coast.job in Dispatch.LENGTH:
+			Dispatch.plan(self)
+			formations = []
+		else:
+			formations = coast.waves(leg)
 	# Keep the introductory encounter and the boss in place.
 	for i in range(1, formations.size() - 2, 2):
 		if rng.randf() < 0.5:
@@ -165,6 +190,8 @@ func _plan_leg() -> void:
 func progress() -> float:
 	if phase == Phase.CAMP or phase == Phase.DELIVERED:
 		return 1.0
+	if duration > 0:
+		return clampf(time/duration,0,0.99)
 	var fraction := clampf((next - foes.size()) / float(schedule.size()), 0.0, 0.99)
 	if coast and not coast.settled():
 		var last: float = coast.plan.back()[0]
@@ -176,7 +203,11 @@ func choose(mod: int, risky := false) -> void:
 		return
 	if coast and coast.job in Coast.FORKS:
 		coast.risky = risky
-		if not risky:
+		if coast.job==Coast.Job.SILK:
+			if not risky:
+				power = roundi(power*1.2)
+			coast.log.mended = mod==Mod.REPAIR
+		elif not risky:
 			hp = mini(max_hp,hp+Coast.DETOUR_HEAL)
 	match mod:
 		Mod.GUN: power = roundi(power * 1.4)
@@ -208,6 +239,8 @@ func _finish_leg() -> void:
 		return
 	phase = Phase.CAMP
 	var pool := [Mod.GUN, Mod.BURST, Mod.ICE, Mod.SPREAD]
+	if gun == Gun.SHOT:
+		pool.erase(Mod.SPREAD)
 	for m in installed:
 		pool.erase(m)
 	offers.assign([pool[rng.randi_range(0, pool.size() - 1)],
@@ -217,7 +250,13 @@ func ship() -> Vector2:
 	return Vector2(268.0 + 8.0 * sin(journey * 0.79), altitude + 6.0 * sin(journey * 1.8))
 
 func release_controls():
+	draw_time = 0
 	stop_shooting()
+
+func knot() -> Vector2:
+	if not hook.is_empty() and not hook.has("attack") and can_dodge() and coast and coast.job==Coast.Job.CORSAIR and hook.windup<=0.20 and hook.p.x>430:
+		return hook.p.lerp(hook.boss.p,0.44)
+	return Vector2.ZERO
 
 func _alert(hazard: Dictionary, seconds: float):
 	danger = hazard
@@ -323,7 +362,18 @@ func steer(to: Vector2) -> void:
 func _acquire():
 	var to := aim
 	settling = 0
+	var node := knot()
+	if node!=Vector2.ZERO and to.distance_to(node)<77:
+		var boss: Dictionary = hook.boss
+		danger = {}
+		hook = {}
+		coast.log.returned += 1
+		effect.emit("signal_ray",node,0)
+		effect.emit("counter",boss.p,0)
+		_hit(boss,135,true)
+		return
 	if not candidate.is_empty() and candidate.hp > 0:
+		fresh_lock = candidate != lock
 		lock = candidate
 	candidate = {}
 	if coast:
@@ -342,13 +392,15 @@ func _acquire():
 			break
 	if aimed():
 		reacquire = 0
-	if volley <= 0.0:
+	if volley <= 0.0 and gun != Gun.BOLT:
 		_fire()
 
 func _mark(obj: Dictionary):
 	obj.marked = true
 	effect.emit("signal_ray",obj.p,0)
-	if obj.kind == Coast.Event.GATE:
+	if obj.kind>Coast.Event.MINE:
+		Dispatch.mark(self,obj)
+	elif obj.kind == Coast.Event.GATE:
 		course = obj.p.y
 	else:
 		coast.found += 1
@@ -359,6 +411,9 @@ func aimed() -> bool:
 	return not lock.is_empty() and lock.hp > 0
 
 func stop_shooting() -> void:
+	if gun==Gun.BOLT:
+		Armory.bolt(self)
+	draw_time = 0
 	candidate = {}
 	settling = 0.0
 	trigger = false
@@ -374,7 +429,7 @@ func _fire() -> void:
 	var src := muzzle()
 	var dest := target()
 	if aimed():
-		dest += lock.vel * (dest.distance_to(src) / 1290.0)
+		dest += lock.vel * (dest.distance_to(src) / (1620.0 if gun==Gun.BOLT else 1290.0))
 	var dir := (dest - src).normalized()
 	if dir.is_zero_approx():
 		dir = Vector2.RIGHT
@@ -383,7 +438,10 @@ func _fire() -> void:
 	var shot := {"p":src, "v":dir * 1290, "power":damage, "focused":aimed()}
 	if aimed() and (lock.get("sealed",false) or lock.kind == Foe.MISSILE):
 		shot.key = lock
-	shots.append(shot)
+	Armory.fire(self,src,dir,shot)
+	if gun==Gun.FALCON and perk==0 and fresh_lock and aimed():
+		volley *= 0.84
+	fresh_lock = false
 	if Mod.SPREAD in installed:
 		for angle in [-0.16, 0.16]:
 			shots.append({"p":src, "v":dir.rotated(angle) * 1240, "power":ceili(damage * 0.5)})
@@ -551,6 +609,8 @@ func _hit(e: Dictionary, damage: int, cannon: bool) -> void:
 			defeated += 1
 		if e.kind >= Foe.GUARD:
 			Siege.broken(self,e)
+		if coast:
+			Dispatch.down(self,e)
 		if cannon:
 			charge = mini(SUN_MAX, charge + 6)
 		if e.kind not in Siege.OBJECTS and COINS[e.kind] > 0:
@@ -561,6 +621,8 @@ func _hit(e: Dictionary, damage: int, cannon: bool) -> void:
 			charge = mini(SUN_MAX, charge + 1)
 
 func _impact(damage: int) -> void:
+	if coast:
+		coast.log.streak = 0
 	if wing == Coast.Ally.SHIELD and wing_timer <= 0:
 		wing_timer = 16
 		effect.emit("shield",ship(),0)
@@ -578,6 +640,12 @@ func _impact(damage: int) -> void:
 		release_controls()
 		phase = Phase.WRECK
 
+func _parried():
+	if coast:
+		coast.log.streak += 1
+		if coast.log.streak >= 3:
+			coast.log.seals |= 1
+
 func _strike(s: Dictionary) -> bool:
 	for orb in threats:
 		if s.p.distance_squared_to(orb.p) < 33 * 33:
@@ -585,7 +653,8 @@ func _strike(s: Dictionary) -> bool:
 			if not s.has("ally"):
 				if coast:
 					coast.intercepted += 1
-				var added := mini(INTERCEPT_CHARGE,SUN_MAX-charge)
+				_parried()
+				var added := mini(INTERCEPT_CHARGE+(12 if gun==Gun.FALCON and perk else 0),SUN_MAX-charge)
 				charge += added
 				effect.emit("parry", s.p, added)
 			else:
@@ -593,6 +662,8 @@ func _strike(s: Dictionary) -> bool:
 			return true
 	for e in foes:
 		if e.hp <= 0 or s.p.distance_to(e.p) > e.r + 10:
+			continue
+		if s.has("pierced") and s.pierced.has(e):
 			continue
 		# A lock is opened by the aimed cannonball fired at this exact target.
 		# Stray shots pass through so a prisoner never blocks an interception.
@@ -603,14 +674,18 @@ func _strike(s: Dictionary) -> bool:
 			effect.emit("unlock",e.p,0)
 		if e.kind in Siege.OBJECTS and not s.get("focused",false):
 			continue
-		_hit(e, s.power, not s.has("ally"))
+		_hit(e, Armory.contact(self,s,e), not s.has("ally"))
 		if e.kind==Foe.MISSILE and e.hp<=0 and is_same(s.get("key"),e):
 			Siege.countershot(self,e.p)
+			coast.log.counter += 1
+			_parried()
 		if not s.has("ally") and Mod.BURST in installed:
 			effect.emit("blast", e.p, 0)
 			for other in foes:
 				if other != e and other.p.distance_to(e.p) < 162.0:
 					_hit(other, roundi(s.power * 0.68), false)
+		if Armory.passed(self,s,e):
+			continue
 		return true
 	return false
 
@@ -676,6 +751,7 @@ func _crossings(dt: float):
 				if not obj.marked:
 					if p.x >= Coast.MARK_LIMIT:
 						continue
+					Dispatch.miss(self,obj.kind)
 					effect.emit("miss",p,0)
 		coast.obstacles.remove_at(i)
 
@@ -689,6 +765,11 @@ func step(dt: float) -> void:
 	repair_delay = maxf(0,repair_delay-dt)
 	reacquire = maxf(0,reacquire-dt)
 	volley -= dt
+	if trigger and gun==Gun.BOLT:
+		var when := Armory.windup(self)
+		if draw_time<when and draw_time+dt>=when:
+			effect.emit("pickup",muzzle(),0)
+		draw_time += dt
 	_fly(dt)
 	_hook_step(dt)
 	if phase == Phase.WRECK:
@@ -719,13 +800,15 @@ func step(dt: float) -> void:
 		settling -= dt
 		if settling <= 0.00001:
 			_acquire()
-	if volley <= 0 and trigger and aimed():
+	if volley <= 0 and trigger and aimed() and gun!=Gun.BOLT:
 		_fire()
 	for i in range(shots.size()-1, -1, -1):
 		var s := shots[i]
 		if s.has("counter") and s.counter.hp > 0:
 			s.v = s.p.direction_to(s.counter.p)*1020
 		s.p += s.v * dt
+		if s.has("cloud"):
+			s.range += 1290*dt
 		if not Rect2(-20,-20,1440,770).has_point(s.p) or _strike(s):
 			shots.remove_at(i)
 	for i in range(foes.size()-1, -1, -1):
@@ -737,6 +820,8 @@ func step(dt: float) -> void:
 			e.hp = 0
 			if e.kind in [Foe.CAGE,Foe.CRYSTAL]:
 				effect.emit("miss",e.p,0)
+			elif e.get("role","")=="pier":
+				Dispatch.hurt_merchant(self)
 			elif absf(e.p.y-ship().y) < 56+e.r:
 				_impact(IMPACT[e.kind])
 			else:
@@ -758,5 +843,5 @@ func step(dt: float) -> void:
 		if not hook.is_empty():
 			danger = {}
 			hook = {}
-		if not coast or coast.settled():
+		if not coast or (coast.settled() and (time>=duration or coast.job==Coast.Job.CORSAIR and leg==1)):
 			_finish_leg()

@@ -1,0 +1,64 @@
+extends RefCounted
+## Aiming is shared, but every weapon has its own trigger and hit model.
+enum Gun { FALCON, BOLT, SHOT }
+const PERKS := [
+	["Старт −16%","Заряд ×2"],
+	["Взвод −27%","Три цели"],
+	["Узкий сноп","Веером"]]
+const TIPS := [
+	["Держи прицел на цели","Переводи огонь после победы"],
+	["Зажми до звона и отпусти","Пробивает врагов насквозь"],
+	["Подпусти рой поближе","Дробь слабеет вдали"]]
+
+static func windup(r) -> float:
+	return (0.32 if r.perk==0 else 0.44) * r.reload/0.264
+
+static func bolt(r):
+	if r.trigger and r.volley <= 0 and r.draw_time >= windup(r):
+		if r.settling > 0:
+			r._acquire()
+		r._fire()
+
+static func fire(r, src: Vector2, dir: Vector2, shot: Dictionary):
+	if r.gun == Gun.BOLT:
+		shot.power = roundi(shot.power*3.35)
+		shot.v = dir*1620
+		shot.pierced = []
+		r.charge = mini(100,r.charge+2)
+		r.volley = r.reload*0.8
+		r.bolts += 1
+		r.shots.append(shot)
+	elif r.gun == Gun.SHOT:
+		r.volley = r.reload*2.15
+		var pack := {"bees":0}
+		for i in range(-2,3):
+			var pellet := shot.duplicate()
+			pellet.cloud = pack
+			pellet.range = 0.0
+			pellet.v = dir.rotated(i*(0.111 if r.perk==0 else 0.208))*1290
+			pellet.power = roundi(shot.power*(1.15 if not i else 0.83))
+			if i:
+				pellet.erase("key")
+			r.shots.append(pellet)
+	else:
+		r.shots.append(shot)
+
+static func contact(r, s: Dictionary, e: Dictionary) -> int:
+	if s.has("cloud"):
+		var scale := clampf((895.0-s.range)/520.0,0.43,1.0)
+		if e.kind == r.Foe.MISSILE and is_same(s.get("key"),e):
+			return maxi(12,s.power)
+		return ceili(s.power*scale)
+	return s.power
+
+static func passed(r, s: Dictionary, e: Dictionary) -> bool:
+	if s.has("cloud") and e.hp<=0 and e.kind==r.Foe.BEE:
+		s.cloud.bees += 1
+		if s.cloud.bees >= 3 and r.coast:
+			r.coast.log.seals |= 4
+	if not s.has("pierced"):
+		return false
+	s.pierced.append(e)
+	if s.pierced.size() == 2 and r.coast:
+		r.coast.log.seals |= 2
+	return s.pierced.size() < (2 if r.perk==0 else 3)

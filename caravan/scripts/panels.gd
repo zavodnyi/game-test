@@ -48,6 +48,9 @@ func badge(id: Badge, at: Vector2, width: float, tint := Color.WHITE):
 	_sprite(BADGES,GLYPHS[id],at,width,0.0,tint)
 
 func medallion(id: int, at: Vector2, size: float, tint := Color.WHITE):
+	if id>=12:
+		stamp(id-12 if id<=16 else id-11,at,size,tint)
+		return
 	var uv := Rect2((id%4)*MEDAL_CELL,(id/4)*MEDAL_CELL,MEDAL_CELL,MEDAL_CELL)
 	_sprite(MEDALS,uv,at,size,0.0,tint)
 

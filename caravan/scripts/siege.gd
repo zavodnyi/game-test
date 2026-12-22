@@ -38,6 +38,7 @@ static func enter(r, event: Dictionary):
 	if event.has("height"):
 		e.lane = event.height
 		e.p.y = e.lane
+	r.Dispatch.enter(r,e,event)
 	if e.kind == Foe.CRYSTAL:
 		# Only the two halves reference this state. No reference cycle.
 		var pair := {"deadline":0.0}

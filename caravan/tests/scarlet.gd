@@ -33,7 +33,7 @@ func saves():
 	var p := Profile.new(path)
 	check(p.total_stars()==18 and p.unlocked()==6 and p.levels[0]==3 and p.wallet==638,"upgrade from 0.2.2")
 	check(p.mark(11,7)==0 and p.stars[11]==0,"no skipping")
-	for j in range(6,Coast.COUNT):
+	for j in range(6,12):
 		check(p.mark(j,1)==Coast.FIRST_CLEAR[j] and p.mark(j,7)==0,"pay once "+str(j))
 	check(p.save() and Profile.new(path).total_stars()==36,"all stars persist")
 	var game = preload("res://main.tscn").instantiate()

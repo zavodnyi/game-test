@@ -23,8 +23,7 @@ func check_touches():
 	if game.page == game.Page.CHART:
 		if "sail" in game.targets and game._button_at(Vector2(916,626)) != "sail":
 			issues += 1
-		for j in Coast.PER_REGION:
-			var id := int(game.selected / Coast.PER_REGION)*Coast.PER_REGION+j
+		for id in Coast.PAGES[Coast.sheet(game.selected)]:
 			if not game.targets.has("job%d"%id):
 				issues += 1
 
@@ -65,6 +64,13 @@ func _initialize():
 		issues += 1
 	game.demo = true
 	await snap("demo-title")
+	await click("log")
+	await snap("log")
+	await click("skins")
+	await snap("skins")
+	await click("arsenal")
+	await snap("arsenal")
+	await click("dock_back")
 	await click("practice")
 	await click("job11")
 	await snap("practice")
@@ -91,7 +97,7 @@ func _initialize():
 	await click("current")
 	await click("job0")
 	game.set_process(false)
-	for job in Coast.COUNT:
+	for job in Coast.STORY:
 		if job == 6:
 			await snap("new-region")
 		if game.selected != job:
@@ -113,7 +119,7 @@ func _initialize():
 		var turn_seen := false
 		var damage_seen := false
 		var seen := {}
-		for frame in 10000:
+		for frame in 22400:
 			if game.page == game.Page.STOP:
 				await snap("stop%d"%job)
 				await click("pick0")
@@ -125,7 +131,7 @@ func _initialize():
 			if game.page != game.Page.SAIL: break
 			if frame%20 == 0: Pilot.direct(r)
 			game._process(1.0/60)
-			if frame in [247,737,1300]:
+			if frame in [247,737,1300] or (job>=12 and frame in [1430,2080,6250,8120]):
 				await snap("level%d-%d"%[job+1,frame])
 			if job>=6:
 				for unit in r.foes:
@@ -170,10 +176,26 @@ func _initialize():
 		await click("job%d"%k)
 		if game.selected != k:
 			issues += 1
-	await click("region")
+	await click("previous")
 	await snap("coast-cleared")
 	await click("region")
-	if game.selected != Coast.COUNT-1:
+	if game.selected != Coast.Job.KEEP:
+		issues += 1
+	await click("arsenal")
+	await snap("weapons")
+	await click("trait11")
+	await click("gun1")
+	await click("skins")
+	await snap("victory-skins")
+	await click("skin_2")
+	await click("log")
+	await snap("victory-log")
+	await click("dock_back")
+	await click("sail")
+	game.trip.steer(Vector2(859,229))
+	for n in 105: game._process(1./60)
+	await snap("aim")
+	if game.trip.gun!=1 or game.trip.perk!=1 or game.trip.skin!=2:
 		issues += 1
 	for suffix in ["",".bak"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))
