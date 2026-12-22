@@ -49,7 +49,14 @@ const Gun = Armory.Gun
 const Dispatch = preload("res://scripts/dispatch.gd")
 var gun := 0
 var perk := 0
+const Style = preload("res://scripts/fittings.gd")
+const Orders = preload("res://scripts/orders.gd")
 var skin := 0
+var flag := 0
+var wake := 0
+var found_relics := 0
+var order := -1
+var order_day := -1
 var bolts := 0
 var draw_time := 0.0
 var fresh_lock := false
@@ -103,8 +110,17 @@ var installed: Array[int] = []
 var next := 0
 var last_lane := -1
 
-func _init(levels: Array = [0, 0, 0], route_seed: int = 0, challenge := false, job := -1, support := Coast.Ally.SHIELD, arm := 0, trait_id := 0, outfit := 0):
-	if job in Coast.KITS:
+func _init(levels: Array = [0, 0, 0], route_seed: int = 0, challenge := false, job := -1, support := Coast.Ally.SHIELD, arm := 0, trait_id := 0, outfit := 0, contract := -1, day := -1):
+	if contract>=0 and contract<Orders.JOBS.size():
+		order = contract
+		order_day = day
+		job = Orders.JOBS[order]
+		route_seed = Orders.seed_for(order,day)
+		arm = Orders.GUNS[order]
+		trait_id = 0
+		levels = [0,0,0]
+		support = Orders.WINGS[order]
+	elif job in Coast.KITS:
 		arm = Coast.KITS[job]
 		trait_id = 0
 		levels = [0,0,0]
@@ -128,9 +144,10 @@ func _init(levels: Array = [0, 0, 0], route_seed: int = 0, challenge := false, j
 	_plan_leg()
 
 func legs() -> int:
-	return 1 if coast and coast.job in Coast.KITS else 2 if coast else 3
+	return 1 if order>=0 or (coast and coast.job in Coast.KITS) else 2 if coast else 3
 
 func place() -> int:
+	if order>=0: return Orders.BIOMES[order][int(time>=45)]
 	if not coast:
 		return leg
 	if leg:
@@ -149,6 +166,7 @@ func place() -> int:
 	return Coast.PLACES[coast.job]
 
 func title() -> String:
+	if order>=0: return Orders.NAMES[order]
 	return Coast.LABELS[coast.job] if coast else NAMES[leg]
 
 func stars() -> int:
@@ -164,8 +182,18 @@ func _plan_leg() -> void:
 	var formations: Array = WAVES[leg].duplicate()
 	if coast:
 		coast.start_leg(leg)
+		if order>=0:
+			Orders.plan(self)
+			schedule.sort_custom(func(a,b):return a.at<b.at)
+			return
 		if coast.job in Dispatch.LENGTH or coast.job in Coast.SIDE:
 			Dispatch.plan(self)
+			if leg and coast.job in Style.SPAWNS and (coast.job!=Coast.Job.SILK or coast.risky):
+				var rid := Style.ROUTES.find(coast.job)
+				if not (found_relics & (1<<rid)):
+					var data: Array = Style.SPAWNS[coast.job]
+					coast.plan.append([data[0],Coast.Event.RELIC,data[1]])
+					coast.plan.sort_custom(func(a,b):return a[0]<b[0])
 			formations = []
 		else:
 			formations = coast.waves(leg)
@@ -274,6 +302,11 @@ func ship() -> Vector2:
 func release_controls():
 	draw_time = 0
 	stop_shooting()
+
+func gong() -> Vector2:
+	if hook.has("gong") and not hook.has("lure") and hook.windup>0 and can_dodge():
+		return hook.gong
+	return Vector2.ZERO
 
 func knot() -> Vector2:
 	if not hook.is_empty() and not hook.has("attack") and can_dodge() and coast and coast.job==Coast.Job.CORSAIR and hook.windup<=0.20 and hook.p.x>430:
@@ -384,6 +417,17 @@ func steer(to: Vector2) -> void:
 func _acquire():
 	var to := aim
 	settling = 0
+	var bell := gong()
+	if bell!=Vector2.ZERO and to.distance_to(bell)<82.0:
+		# The sting continues travelling to the gong. It cannot hit the crew
+		# after the sound cue, even if the player immediately changes target.
+		hook.lure = bell
+		hook.windup = minf(hook.windup,0.18)
+		danger = {}
+		candidate = {}
+		effect.emit("signal_ray",bell,0)
+		effect.emit("gong",bell,0)
+		return
 	var node := knot()
 	if node!=Vector2.ZERO and to.distance_to(node)<77:
 		var boss: Dictionary = hook.boss
@@ -427,6 +471,10 @@ func _acquire():
 func _mark(obj: Dictionary):
 	obj.marked = true
 	effect.emit("signal_ray",obj.p,0)
+	if obj.kind==Coast.Event.RELIC:
+		coast.log.treasure=true
+		effect.emit("treasure",obj.p,Style.ROUTES.find(coast.job))
+		return
 	if obj.kind==Coast.Event.LANTERN and coast.job==Coast.Job.LIGHT:
 		var battery := _spawn(Foe.MORTAR,1155)
 		battery.role = "battery"
@@ -555,7 +603,13 @@ func _move_enemy(e: Dictionary, dt: float) -> void:
 		return
 	if e.get("role","") in ["engine","rear"]:
 		# Two engines line up in the same lane before the final rush.
-		e.p.y = move_toward(prev.y,389.0,dt*144.0)
+		if order>=0:
+			# Pairs attack down different diagonals. Line up a bolt with
+			# the leader before both engines turn into the ship.
+			var slope: float = -0.216 if e.lane<365 else 0.216
+			e.p.y = muzzle().y+slope*(e.p.x-muzzle().x)
+		else:
+			e.p.y = move_toward(prev.y,389.0,dt*144.0)
 		e.p.x -= (126.0 if prev.x>728 else 286.0)*delta
 		e.vel=(e.p-prev)/dt
 		return
@@ -759,6 +813,16 @@ func _hook_step(dt: float):
 		return
 	if hook.windup > 0:
 		hook.windup -= dt
+		return
+	if hook.has("lure"):
+		hook.p = hook.p.move_toward(hook.lure,dt*1020)
+		if hook.p==hook.lure:
+			boss.shields=0
+			boss.cd=1.85
+			gold+=8
+			effect.emit("shatter",hook.p,0)
+			effect.emit("exposed",boss.p,0)
+			hook={}
 		return
 	var attack: String = hook.get("attack","Крюк")
 	if attack == "Луч":

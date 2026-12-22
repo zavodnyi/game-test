@@ -15,6 +15,9 @@ func _initialize():
 	for n in range(start,start+count):
 		var p := Profile.new("user://career%d_%d.cfg"%[Time.get_ticks_usec(),n])
 		var buy := 0
+		# Optional stress test. Buy the complete cherry blossom set before
+		# any combat upgrades, using just the regular campaign purse.
+		var wishlist := [[0,6],[1,8],[2,3]] if args.has("sakura") else []
 		for j in C.STORY + C.SIDE.keys():
 			if not p.available(j):
 				failures+=1
@@ -27,7 +30,9 @@ func _initialize():
 			assert(p.has_arm(gun))
 			for attempt in 5:
 				var seed_id := n+attempt*149
-				var r := Run.new(p.levels,seed_id,false,j,(n-1)%3,gun)
+				var r := Run.new(p.levels,seed_id,false,j,(n-1)%3,gun,0,p.skin)
+				r.flag=p.outfit()[1]
+				r.wake=p.outfit()[2]
 				var resumed := not p.camp.is_empty()
 				if resumed:
 					Mooring.restore(r,p.camp)
@@ -52,11 +57,14 @@ func _initialize():
 				elif attempt%2:
 					p.camp={}
 				p.complete(gold,bool(r.stars()))
-				while p.buy([1,0,2][buy%3]): buy+=1
+				while not wishlist.is_empty() and p.equip(wishlist[0][0],wishlist[0][1],true):
+					wishlist.pop_front()
+				while wishlist.is_empty() and p.buy([1,0,2][buy%3]): buy+=1
 				print("%d,%d,%d,%d,%.3f,%d,%d,%d,%d,%d,%d,%d"%[n,j,r.gun,attempt+1,r.journey-elapsed,r.stars(),gold,p.wallet,p.levels[0],p.levels[1],p.levels[2],int(resumed)])
 				if r.stars(): break
 			if not p.stars[j]:
 				failures+=1
 				break
+		if not wishlist.is_empty(): failures+=1
 	print("Incomplete: ",failures)
 	quit(1 if failures else 0)

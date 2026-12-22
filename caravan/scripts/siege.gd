@@ -91,8 +91,14 @@ static func deploy(r, boss: Dictionary):
 	boss.shields = 2
 	boss.open = 0.0
 	reset_aim(r,boss)
+	if boss.kind==Foe.SCORPION:
+		boss.shields=1
+		boss.casts=0
+		boss.cd=1.6
+		r.effect.emit("shell",boss.p,0)
+		return
 	for side in [-1,1]:
-		var part: Dictionary = r._spawn(Foe.GUN if boss.kind == Foe.KEEP else Foe.NODE,boss.p.x-155)
+		var part: Dictionary = r._spawn(Foe.GUN,boss.p.x-155)
 		part.base = boss
 		part.side = side
 		part.cd = 1.8 if side == -1 else 3.2
@@ -111,7 +117,7 @@ static func advance_boss(r,e: Dictionary,dt: float):
 		return
 	var keep: bool = e.kind == Foe.KEEP
 	var y := 364.0 + sin(e.t*1.1)*(31 if keep else 63)
-	if e.round == 0 or (not keep and e.round == 1 and e.hp*2 <= e.max):
+	if e.round == 0 or (not keep and e.round == 1 and e.hp*2 <= e.max and r.hook.is_empty()):
 		deploy(r,e)
 	if keep and not protected(e):
 		e.open -= dt
@@ -126,9 +132,11 @@ static func advance_boss(r,e: Dictionary,dt: float):
 	# and are the only dodge prompts during these battles.
 	var enraged: bool = e.hp*2 <= e.max
 	if e.casts % 3 == 0:
-		var wait := 1.45 if keep else 1.25
+		var wait := 1.45 if keep else 1.5 if protected(e) else 1.25
 		r.hook = {"p":Vector2(origin.x,r.ship().y),"windup":wait,"boss":e,
 			"attack":"Луч" if keep else "Жало"}
+		if not keep and protected(e):
+			r.hook.gong = Vector2(684,235 if e.round==1 else 494)
 		r._alert(r.hook,wait + (0.0 if keep else (origin.x-r.ship().x-38)/1150.0))
 	elif keep:
 		if not protected(e):

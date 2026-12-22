@@ -28,7 +28,11 @@ func simulate(job: int, wing: int, seed_id: int, levels: Array, style: String, f
 		# Same dodge timing and flare decisions in every aiming comparison.
 		if tick % 30 == 0:
 			if r.can_dodge() and style != "no_dodge":
-				r.dodge()
+				if r.gong()!=Vector2.ZERO and style in ["signals","slow","mixed","regular","precise"]:
+					r.steer(r.gong())
+					r.stop_shooting()
+				else:
+					r.dodge()
 			if Pilot.burst(r):
 				r.sun()
 		match style:

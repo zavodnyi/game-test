@@ -3,7 +3,7 @@ extends RefCounted
 ## leg from both native RNG states and the selected upgrade, no live objects.
 const HULL := ["leg","hp","max_hp","charge","solar_damage","power","reload","volley","journey",
 	"altitude","tilt","tow_y","wing_timer","repair_delay","last_lane","gold","defeated","cargo",
-	"gun","perk","skin","wing","bolts"]
+	"gun","perk","skin","wing","bolts","flag","wake","found_relics"]
 const ROUTE := ["passed","found","intercepted","swarm_best","hooked","stings","openings","risky"]
 
 static func capture(r) -> Dictionary:

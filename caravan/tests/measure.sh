@@ -8,11 +8,11 @@ sample(){
  local filename="$dest/$1.csv"
  local script=range
  shift
- if [[ "$1" == progression ]]; then script=progression; shift; fi
+ if [[ "$1" == progression || "$1" == orders ]]; then script="$1"; shift; fi
  "${GODOT:-godot}" --headless -s "tests/$script.gd" -- "$@" >"$filename" 2>&1 || { tail -5 "$filename";exit 1; }
  if grep -m3 -E "ERROR|FAIL" "$filename";then exit 1;fi
  # Omit the engine banner, preserving a single header.
- grep -E '^(style,seed|profile,id|precise|mixed|hold|spam|[0-9]+),' "$filename" >"$filename.clean"
+ grep -E '^(style,seed|style,date|profile,id|precise|mixed|hold|spam|[0-9]+),' "$filename" >"$filename.clean"
  mv "$filename.clean" "$filename"
 }
 one_gun(){
@@ -29,6 +29,8 @@ for g in 0 1 2; do
   one_gun "$g" &
   pids+=("$!")
 done
+sample orders orders 20 &
+pids+=("$!")
 sample profiles progression 1 12 &
 pids+=("$!")
 status=0

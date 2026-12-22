@@ -35,24 +35,31 @@ func _desert(t: float):
 	var area := bounds()
 	var bg := Vector2(maxf(area.size.x,1480)+28, area.size.y + 24)
 	var scroll := (bg.x-area.size.x-24) * (0.50-0.44*cos(t*0.095))
-	var scene := run.place()
-	var water := scene in [Coast.Place.WELLS,Coast.Place.BEACON,Coast.Place.FORT]
 	var canvas := Rect2(area.position-Vector2(12+scroll,12),bg)
+	var alpha := 1.0
+	if run.order>=0 and run.time>=45. and run.time<46.2:
+		# Fade the scenery only, keeping targets and HUD fully visible.
+		_landscape(canvas,t,Run.Orders.BIOMES[run.order][0],Color.WHITE)
+		alpha=smoothstep(45.,46.2,run.time)
+	_landscape(canvas,t,run.place(),Color(Color.WHITE,alpha))
+
+func _landscape(canvas: Rect2,t: float,scene: int,light: Color):
+	var water := scene in [Coast.Place.WELLS,Coast.Place.BEACON,Coast.Place.FORT]
 	if scene in [Coast.Place.BAZAAR,Coast.Place.NIGHT]:
-		draw_texture_rect_region(SILK,canvas,Rect2(0,668 if scene==Coast.Place.NIGHT else 1,1182,660))
+		draw_texture_rect_region(SILK,canvas,Rect2(0,668 if scene==Coast.Place.NIGHT else 1,1182,660),light)
 		_shimmer(t,scene)
 		for j in 35:
 			jewel(Vector2(fposmod(j*175.71-t*43,1920)-240,150+10*j+sin(t+j)*30),3+sin(t+j),Color("fff1a7be"))
 		return
 	if scene >= Coast.Place.AQUEDUCT:
-		_cliffs(canvas,t,scene)
+		_cliffs(canvas,t,scene,light)
 		return
 	if scene <= Coast.Place.SUN:
-		draw_texture_rect(SCENERY[scene],canvas,false)
+		draw_texture_rect(SCENERY[scene],canvas,false,light)
 	else:
 		var texture := LAGOON if scene <= Coast.Place.BEACON else FORT
 		var second := scene in [Coast.Place.BEACON,Coast.Place.FORT]
-		draw_texture_rect_region(texture,canvas,Rect2(0,668 if second else 1,1182,660))
+		draw_texture_rect_region(texture,canvas,Rect2(0,668 if second else 1,1182,660),light)
 		if water:
 			_shimmer(t,scene)
 		else:
@@ -77,14 +84,14 @@ func _desert(t: float):
 		if scene == Coast.Place.SUN:
 			jewel(Vector2(x,297+190*sin(i+t*0.9)), 3.0+1.6*sin(i+4*t), Color("fff38884"))
 
-func _hover(p: Vector2, w: float, enemy: bool, phase: float):
+func _hover(p: Vector2, w: float, enemy: bool, phase: float, dust_count := 9):
 	var sign_x := 1.0 if enemy else -1.0
 	var foot := p + Vector2(0, w * 0.48)
 	draw_set_transform(foot,0,Vector2(1,0.154))
 	draw_circle(Vector2.ZERO,w*0.47,Color("703a3542"))
 	draw_circle(Vector2.ZERO,w*0.34,Color("602d342a"))
 	draw_set_transform(Vector2.ZERO)
-	for i in 9:
+	for i in dust_count:
 		var u := fposmod(i*0.243 + phase*1.72, 1.0)
 		var dust := foot + Vector2(sign_x*w*(0.1+u*0.8),w*(sin(i*4.5)*.045 - u*u*0.11))
 		draw_circle(dust,w*(.03+.048*u),Color(1.0,0.91,0.69,0.52*(1-u)))
@@ -125,7 +132,7 @@ func _convoy(t: float):
 				if not d.boats[i]: continue
 				var boat := Vector2(102,242+235*i+sin(t*1.6+i)*7)
 				draw_line(ship,boat,Color("70442e"),4,true)
-				vessel(4,boat,118,0.07*sin(t+i),Color.WHITE if i==0 else Color("ffcfb3"))
+				passenger(4,boat,118,0.07*sin(t+i),Color.WHITE if i==0 else Color("ffcfb3"))
 				meter(Rect2(boat-Vector2(39,70),Vector2(78,14)),d.boats[i]/3.,MINT)
 		if run.coast.job==Coast.Job.SLALOM:
 			unit(0,run.escort()-Vector2(76,0),84,0.08*sin(t*2.7))
@@ -135,17 +142,13 @@ func _convoy(t: float):
 		if d.merchant>0:
 			var merchant := Vector2(158,clampf(run.tow_y+125,345,529)+5*sin(t*2))
 			draw_line(merchant,ship,Color("d6a64c"),4)
-			vessel(4,merchant,132,sin(t*1.7)*0.07)
+			passenger(4,merchant,132,sin(t*1.7)*0.07)
 			meter(Rect2(merchant-Vector2(45,76),Vector2(90,14)),d.merchant*.01,MINT)
 		if run.coast.job==Coast.Job.SILK and run.coast.risky:
 			stamp(2,run.escort()+Vector2(0,66),57)
-	for j in 13:
-		var k := fposmod(t*1.6+j/13.0,1.0)
-		var hue: Color = [MINT,Color("5af4ff"),RED,GOLD][run.skin]
-		jewel(ship+Vector2(-110*k,118-12*k+7*sin(12*k)),7*(1-k),Color(hue,1-k))
 	var kick := maxf(0.0,run.volley-run.reload+0.12)*63.0
-	_hover(ship,249,false,t)
-	vessel(run.skin, ship - Vector2(kick,0), 249, sin(1.8*t)*0.036-kick*0.007+run.tilt*.14,
+	_hover(ship,249,false,t,0 if run.wake==7 else 4)
+	flagship(run.skin,run.flag,run.wake, ship - Vector2(kick,0), 249, sin(1.8*t)*0.036-kick*0.007+run.tilt*.14,t,
 		Color(1,.51,.42) if run.hull_time > 0.1 else Color.WHITE)
 	if run.gun:
 		var pivot := ship+Vector2(83-kick,12)
@@ -188,6 +191,9 @@ func _enemy(e: Dictionary):
 		var warning: bool = e.p.x<728
 		var tone := RED if warning else GOLD
 		draw_arc(p,e.r+18,0,TAU,40,tone,4,true)
+		if e.get("sealed",false):
+			draw_arc(p,e.r+25,2.1,4.2,32,INK,10,true)
+			draw_arc(p,e.r+25,2.1,4.2,32,MINT,5,true)
 		if e.get("role","")=="scout":
 			text("!",p.x,p.y-78,28,GOLD,6)
 		else:
@@ -200,7 +206,7 @@ func _enemy(e: Dictionary):
 		_cliff_enemy(e,tint)
 		return
 	if e.get("role","")=="courier":
-		vessel(5,p,163,0.04*sin(e.t*3),tint)
+		passenger(5,p,163,0.04*sin(e.t*3),tint)
 		stamp(0,p-Vector2(0,90),55)
 	elif e.kind == Run.Foe.CORSAIR:
 		crew(3,p+Vector2(45*e.hit,0),w*1.16,.045*sin(e.t*2.1)+.5*e.hit,tint)
@@ -264,10 +270,15 @@ func _signal_object(obj: Dictionary, t: float):
 	var p: Vector2 = obj.p
 	var tone := MINT if obj.kind in [Coast.Event.LETTER,Coast.Event.CHAIN] else GOLD
 	match obj.kind:
+		Coast.Event.RELIC:
+			if obj.marked: return
+			draw_circle(p,55,Color("22153bcb"))
+			treasure(Run.Style.ROUTES.find(run.coast.job),p,91,sin(t*3)*0.07)
+			tone=Color("ffbaff")
 		Coast.Event.AID:
 			supply(1,p,96)
 		Coast.Event.BOAT:
-			vessel(4,p,138)
+			passenger(4,p,138)
 		Coast.Event.VANE:
 			supply(2,p,95,0.12*sin(t*6))
 		Coast.Event.FLAG:
@@ -277,7 +288,7 @@ func _signal_object(obj: Dictionary, t: float):
 		Coast.Event.RESCUE:
 			var dest := Vector2(102,242 if p.y<365 else 477)
 			draw_dashed_line(p,dest,RED,4,14)
-			vessel(6,p,137)
+			passenger(6,p,137)
 		Coast.Event.STAFF:
 			var other := Vector2(p.x,730-p.y)
 			draw_dashed_line(p,other,Color("dbaaee"),6,13)
@@ -288,17 +299,17 @@ func _signal_object(obj: Dictionary, t: float):
 				draw_line(p,p.lerp(other,clampf((1350-p.x)/280.,0,1)),MINT,10,true)
 				return
 		Coast.Event.MAST:
-			vessel(6,p+Vector2(-20,25),160)
+			passenger(6,p+Vector2(-20,25),160)
 			supply(5,p,82)
 			draw_dashed_line(p,run.ship()-Vector2(0,100),RED,4,12)
 		Coast.Event.LETTER:
 			stamp(0,p,97)
 		Coast.Event.CHAIN:
-			vessel(4,p+Vector2(45,-51),165)
+			passenger(4,p+Vector2(45,-51),165)
 			draw_dashed_line(p,p+Vector2(0,210),DARK,9,13)
 			supply(6,p,84)
 		Coast.Event.FUSE,Coast.Event.RIGGING:
-			vessel(6,p+Vector2(-31,45),159,sin(t*3)*0.1)
+			passenger(6,p+Vector2(-31,45),159,sin(t*3)*0.1)
 		Coast.Event.HARPOON:
 			draw_dashed_line(p,run.escort()+Vector2(0,113),GOLD,4,10)
 			gear(2,p,98)
@@ -314,6 +325,18 @@ func _grapple():
 		return
 	var p: Vector2 = run.hook.p
 	var origin: Vector2 = run.hook.boss.p - Vector2(81,0)
+	if run.hook.has("gong"):
+		var bell: Vector2 = run.hook.gong
+		if run.hook.has("lure"):
+			draw_dashed_line(p,bell,GOLD,4,10,true)
+			treasure(6,bell,141,.13*sin(run.journey*36))
+			_trap("Жало",p,origin)
+			return
+		if run.gong()!=Vector2.ZERO:
+			gear(0,bell+Vector2(0,53),118)
+			draw_circle(bell,69,Color("221630b0"))
+			draw_arc(bell,68,-PI/2,-PI/2+TAU*(run.hook.windup/1.5),52,GOLD,6,true)
+			treasure(6,bell,116+sin(11*run.journey)*7)
 	if run.hook.has("attack"):
 		_trap(run.hook.attack,p,origin)
 		return
@@ -341,6 +364,13 @@ func _effects():
 		var flash := pow(1.0-u, 2)
 		var tone := MINT if f.type == "sun" else GOLD
 		if f.type == "warning" or _special_effect(f.type,p,u):
+			continue
+		if f.type=="gong":
+			for j in 3:
+				draw_arc(p,40+u*116+j*18,0,TAU,56,Color(GOLD,1-u),5,true)
+			continue
+		if f.type=="treasure":
+			treasure(f.value,p.lerp(Vector2(1020,75),u*u),98-52*u,u*.45,Color(1,1,1,1-u*u))
 			continue
 		if f.type=="rebound":
 			var q := p+Vector2(1130*u,-76*sin(u*PI))

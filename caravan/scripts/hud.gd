@@ -14,8 +14,18 @@ const STOPS := [Vector2(165,399), Vector2(342,251), Vector2(537,403),
 		Vector2(727,200), Vector2(910,393), Vector2(1100,223)]
 const CRAGS := [Vector2(146,410), Vector2(322,229), Vector2(532,392),
 	Vector2(773,211), Vector2(949,404), Vector2(1122,199)]
-const ACTION_ART := {"chart":Badge.MAP,"start":Badge.HELM,"yard":Badge.ANVIL,"sail":Badge.SWORDS}
-enum Page { HOME, HELP, SAIL, STOP, PAUSE, TALLY, YARD, CONFIRM, CHART, ESCORT, FORK, ARSENAL, LOG, SKINS, REPLACE, INDEX }
+const ACTION_ART := {"chart":Badge.MAP,"start":Badge.HELM,"yard":Badge.ANVIL,"sail":Badge.SWORDS,"skins":Badge.DIAL}
+enum Page { HOME, HELP, SAIL, STOP, PAUSE, TALLY, YARD, CONFIRM, CHART, ESCORT, FORK, ARSENAL, LOG, SKINS, REPLACE, INDEX, RELICS, PURCHASE, ORDERS }
+const Style = Profile.Style
+const Orders = Profile.Orders
+const ATELIER = preload("res://art/atelier.png")
+var fitting_tab := 0
+var fitting_id := 0
+var trial_look := [0,0,0]
+var relic_id := 0
+var order_index := 0
+var new_relic := -1
+var unlock_news := ""
 var dock_from := Page.HOME
 var trial_gun := 0
 var selected := 0
@@ -64,8 +74,10 @@ func button(action: String, title: String, x: float, y: float, width: float, h :
 	if with_icon:
 		var at := Vector2(rect.position.x+9,y)
 		badge(ACTION_ART[action],at,h*1.04)
+		if action=="skins":
+			vessel(captain.skin,at,h*.91)
 		x += 8
-	px = fitted(title,px,width-inset*2-(16 if with_icon else 0))
+	px = fitted(title,px,width-34 if action.begins_with("slot_") else width-inset*2-(16 if with_icon else 0))
 	text(title,x,y-1,px,Color("482124") if bright else PAPER,0 if bright else 4)
 
 func circle_button(key: String, at: Vector2, symbol: Badge):
@@ -111,16 +123,20 @@ func _home():
 	circle_button("help",Vector2(236,58),Badge.HELP)
 	_wallet(1160,54,captain.wallet)
 	if demo:
-		button("practice","Проба 0.4",1130,136,208,60,BASE,24)
+		button("practice","Проба 0.5",1130,136,208,60,BASE,24)
 	circle_button("log", Vector2(967,57), Badge.BOOK)
+	button("skins","Облики",608,650,218,68,BASE,26)
+	button("orders","Контракты",839,650,225,68,SEA,24)
+	if captain.last_paid < Orders.today():
+		treasure(7,Vector2(748,619),54,0.07*sin(timer*4))
 	if not captain.camp.is_empty():
 		button("continue","С привала  •  "+Coast.number(captain.camp.job),721,56,238,63,SAIL,23)
 	if captain.wins:
 		button("difficulty","Обычный рейс" if storm else "Буря  +180",464,56,238,60,BASE,22)
 	if captain.runs:
-		trim(Rect2(865,638,389,57),Finish.PLAQUE)
+		trim(Rect2(960,621,301,60),Finish.PLAQUE)
 		var line := "Доставок  %d    •    Рекорд  %d" % [captain.wins,captain.best]
-		text(line,1059,666,fitted(line,21,315),PAPER)
+		text(line,1110,650,fitted(line,20,255),PAPER)
 
 func _marker(at: Vector2, i: int, unlocked: bool):
 	var focus := i == selected
@@ -139,6 +155,11 @@ func _marker(at: Vector2, i: int, unlocked: bool):
 	var num := pos + Vector2(-.37,-.34)*diameter
 	badge(Badge.DIAL,num,45)
 	text(Coast.number(i),num.x,num.y,20,PAPER,2)
+	var rid := Style.ROUTES.find(i)
+	if unlocked and rid>=0 and not practice and not (captain.relics & (1<<rid)):
+		var rp := pos+Vector2(.36,-.31)*diameter
+		badge(Badge.DIAL,rp,52)
+		treasure(rid,rp,38)
 	if focus and unlocked:
 		badge(Badge.ARROW,pos+Vector2(0,-diameter*.5-19+sin(timer*4)*4),42)
 	if not unlocked:
@@ -315,7 +336,7 @@ func _help():
 			[4,"Белая метка требует прицельного выстрела.","Сломай замок клетки или разбей золотую жилу."],
 			[10,"Целься в ракету, чтобы вернуть её врагу.","Вспышка уничтожает ракеты без ответного удара."],
 			[9,"Разбей оба кристалла с разницей до 4 секунд.","Каждая пара даёт ещё 24% заряда солнца."],
-			[7,"Сбей обереги скорпиона или пушки крепости.","Ударь по открытой цели. Жми «Уворот» по сигналу."]]
+			[7,"У скорпиона ударь в гонг при замахе.","У крепости сбей обе пушки и бей в котёл."]]
 	for i in guides.size():
 		var y := 202+i*93
 		if scarlet_help:
@@ -374,7 +395,10 @@ func _hud():
 		box(Rect2(x,68,span-14,7),Color("47566b"),4)
 		if f > 0.01:
 			box(Rect2(x,68,(span-14)*f,7),GOLD,4)
-	if practice:
+	if trip.order>=0:
+		trim(Rect2(944,28,194,54),Finish.NAVY)
+		text("%d сек." % maxi(0,ceili(Orders.DURATION-trip.time)),1041,55,22,GOLD)
+	elif practice:
 		trim(Rect2(944,28,194,54),Finish.NAVY)
 		text("Испытание" if trip.coast.job in Coast.KITS else "Проба • ур. 2",1041,55,20,GOLD)
 	else:
@@ -413,8 +437,12 @@ func _hud():
 				jewel(Vector2(554+n*21.5,145),6,GOLD)
 	var encounter := _siege_tip()
 	if trip.can_dodge():
-		if trip.knot()!=Vector2.ZERO:
+		if trip.gong()!=Vector2.ZERO:
+			_hint("Коснись гонга, чтобы увести жало в скалу!")
+		elif trip.knot()!=Vector2.ZERO:
 			_hint("Бей в узел! Верни крюк Корсару")
+		elif trip.coast and trip.coast.job==Coast.Job.CORSAIR and not trip.hook.is_empty():
+			_hint("Дождись золотого узла на цепи и коснись его")
 		elif trip.coast and trip.coast.job < 2:
 			_hint("Жми «Уворот» слева, пока горит шкала")
 	elif encounter:
@@ -445,6 +473,9 @@ func _hud():
 func _siege_tip() -> String:
 	if not trip.coast:
 		return ""
+	for obj in trip.coast.obstacles:
+		if obj.kind==Coast.Event.RELIC and not obj.marked:
+			return "Реликвия! Коснись и довези её до порта"
 	if not Coast.cliffs(trip.coast.job):
 		return Run.Dispatch.hint(trip)
 	for e in trip.foes:
@@ -453,7 +484,7 @@ func _siege_tip() -> String:
 		if e.get("escape",70) < 12:
 			return "До ухода босса  %d с!  "%ceili(e.escape) + ("Пробей защиту" if e.shields else "Бей по цели")
 		if e.kind == Run.Foe.SCORPION:
-			return "Разбей обереги щита  •  Осталось %d" % e.shields if e.shields else "Щит снят! Стреляй по скорпиону"
+			return "Жди замаха и ударь в гонг" if e.shields else "Щит снят! Стреляй по скорпиону"
 		if e.kind == Run.Foe.KEEP:
 			if e.shields:
 				return "Сбей обе пушки  •  Осталось %d" % e.shields
@@ -528,13 +559,30 @@ func _pause():
 	_settings(597,291)
 	button("resume","Продолжить",640,407,358,79,SAIL)
 	button("quit","Завершить рейс",640,504,358,68,SEA,26)
-	if not captain.camp.is_empty() and trip.coast and trip.coast.job not in Coast.KITS and not practice:
+	if not captain.camp.is_empty() and trip.order<0 and trip.coast and trip.coast.job not in Coast.KITS and not practice:
 		button("home","В порт с привала",640,574,329,56,BASE,22)
 
 func _result():
 	veil()
 	var won := trip.phase == Run.Phase.DELIVERED
 	panel(Rect2(291,50,698,621))
+	if new_relic>=0:
+		panel(Rect2(39,188,234,316))
+		text("Реликвия",156,235,26,GOLD)
+		treasure(new_relic,Vector2(156,331+sin(timer*4)*4),122)
+		var title: String = Style.RELICS[new_relic]
+		text(title,156,428,fitted(title,20,209),PAPER)
+		text("%d / 6"%Style.count(captain.relics),156,468,20,MINT)
+	if unlock_news:
+		var list := unlock_news.split("\n")
+		panel(Rect2(1007,199,237,164+36*list.size()),Finish.JADE_PANEL)
+		treasure(7,Vector2(1125,257),78)
+		text("Новые облики",1125,313,21,GOLD)
+		for n in list.size():
+			text(list[n],1125,352+36*n,fitted(list[n],21,193),PAPER)
+	if trip.order>=0:
+		_order_result(won)
+		return
 	if trip.coast:
 		_story_result(won)
 		return
@@ -620,7 +668,8 @@ func _draw():
 	match page:
 		Page.HOME: _home()
 		Page.INDEX: _index()
-		Page.ARSENAL,Page.LOG,Page.SKINS: _dock()
+		Page.ARSENAL,Page.LOG,Page.SKINS,Page.PURCHASE,Page.RELICS: _dock()
+		Page.ORDERS: _orders()
 		Page.REPLACE:
 			background(COVER)
 			veil()
@@ -647,13 +696,16 @@ func _draw():
 		text(toast,640,677,23)
 
 func _dock():
-	background(COVER)
-	veil()
+	if page in [Page.SKINS,Page.PURCHASE]:
+		background(ATELIER)
+	else:
+		background(COVER)
+		veil()
 	circle_button("dock_back",Vector2(64,58),Badge.BACK)
 	_wallet(1150,55,captain.wallet)
-	for i in 3:
-		var active: bool = page == [Page.ARSENAL,Page.LOG,Page.SKINS][i]
-		button(["arsenal","log","skins"][i],["Орудия","Журнал","Облики"][i],374+i*266,64,245,69,SAIL if active else BASE,27)
+	for i in 4:
+		var active: bool = page == [Page.ARSENAL,Page.LOG,Page.RELICS,Page.SKINS][i]
+		button(["arsenal","log","relics","skins"][i],["Орудия","Печати","Реликвии","Облики"][i],260+i*222,59,210,65,SAIL if active else BASE,24)
 	match page:
 		Page.ARSENAL:
 			text("Выбери орудие и одно свойство. Менять их можно бесплатно." if not practice else "Пробный бой  •  Все орудия доступны",640,146,23,PAPER,4)
@@ -694,20 +746,8 @@ func _dock():
 				text("Получено" if unlocked else ["Сбей заряды выстрелами","Баллиста","Картечница","Бирюзовый тент","Шёлк или сталь","Красный корсар"][i],x+55,y+21,19,MINT if unlocked else LIGHT_BLUE)
 			text("Печати капитана   •   %d / 6"%done,640,145,29,GOLD,4)
 			text("Собери все печати, чтобы получить облик «Рассвет над портом»",640,666,21,PAPER,4)
-		Page.SKINS:
-			text("Меняются парус и след корабля. Характеристики сохраняются.",640,145,23,PAPER,4)
-			for i in 4:
-				var x := 193+i*298
-				var active := captain.skin==i
-				panel(Rect2(x-145,200,290,451),Finish.JADE_PANEL if active else Finish.INK_PANEL)
-				vessel(i,Vector2(x,351+5*sin(timer*2+i)),216)
-				var name: String = Profile.SKINS[i]
-				text(name,x,493,fitted(name,23,243),GOLD)
-				if captain.has_skin(i):
-					button("skin_%d"%i,"Выбран" if active else "Выбрать",x,565,226,65,SEA if active else SAIL,24)
-				else:
-					badge(Badge.LOCK,Vector2(x,543),43)
-					text(["","Шёлк без ремонта","Корсар без захвата","Все шесть печатей"][i],x,598,19,LIGHT_BLUE)
+		Page.SKINS,Page.PURCHASE: _wardrobe()
+		Page.RELICS: _album()
 
 func _index():
 	background(ARENA)
@@ -730,3 +770,184 @@ func _index():
 		text("Проба" if practice else "%d / %d"%[count,jobs.size()],947,y,24,MINT)
 		zone("map_%d"%i,rect)
 	text("Загляни к жителям за поручениями или испытай орудия на турнире",640,679,21,PAPER,4)
+
+func _current_look() -> Array:
+	return trial_look.duplicate() if practice else captain.outfit()
+
+func _wardrobe():
+	var current := _current_look()
+	var preview := current.duplicate()
+	preview[fitting_tab]=fitting_id
+	var px := 362.0
+	var py := 306.0+sin(timer*1.67)*7
+	var angle := sin(timer*1.54)*.031
+	draw_set_transform(Vector2(px,514),0,Vector2(1,.136))
+	for k in 6:
+		draw_circle(Vector2.ZERO,184-21*k,Color("4211361a"),true,-1,true)
+	draw_set_transform(Vector2.ZERO)
+	for n in 22:
+		var u := fposmod(.18*timer+n*.3756,1.)
+		var p := Vector2(365+sin(n*84.2+u)*212,521-u*336)
+		jewel(p,2+1.6*sin(n+timer*3),Color(PAPER,sin(u*PI)*.86))
+	flagship(preview[0],preview[1],preview[2],Vector2(px,py),378,angle,timer)
+	if not practice:
+		trim(Rect2(93,573,479,104),Finish.PLAQUE)
+		text("Набор",196,624,24,GOLD)
+		for n in 3:
+			var active := captain.slot==n
+			button("slot_%d"%n,["I","II","III"][n],305+n*85,623,78,66,SAIL if active else BASE,24)
+	else:
+		trim(Rect2(98,583,494,77),Finish.PLAQUE)
+		text("Примерка в пробном бою",346,622,25,PAPER)
+	panel(Rect2(642,112,610,578))
+	for tab in 3:
+		button("category_%d"%tab,Style.TABS[tab],765+tab*183,172,174,62,SEA if tab==fitting_tab else BASE,20)
+	var items: Array = Style.NAMES[fitting_tab]
+	for id in items.size():
+		var p := Vector2(727+(id%5)*110,277+(id/5)*117)
+		var selected_item := id==fitting_id
+		var owned := practice or Style.owns(captain,fitting_tab,id)
+		var fitted_now: bool = current[fitting_tab]==id
+		var r := Rect2(p-Vector2(53,54),Vector2(106,108))
+		zone("fitting_%d"%id,r)
+		if selected_item:
+			box(r.grow(-1),Color("ffd46b"),14)
+		trim(r.grow(-4 if selected_item else -1),Finish.JADE_PANEL if selected_item else Finish.INK_PANEL)
+		match fitting_tab:
+			Style.Section.SHIP: vessel(id,p,86)
+			Style.Section.FLAG:
+				if id: pennant(id,p,82,timer)
+				else: wake_art(7,p+Vector2(42,0),84,timer,0,true)
+			Style.Section.WAKE: wake_art(id,p+Vector2(40,2),80,timer,preview[0],true)
+		if not owned:
+			if Style.price(fitting_tab,id)>0:
+				icon(0,p+Vector2(35,33),34)
+			else:
+				badge(Badge.LOCK,p+Vector2(35,33),37)
+		elif fitted_now:
+			badge(Badge.DIAL,p+Vector2(35,33),36)
+			text("✓",p.x+35,p.y+34,22,MINT,2)
+	var name: String = items[fitting_id]
+	text(name,947,485,fitted(name,34,535),GOLD)
+	var owned := practice or Style.owns(captain,fitting_tab,fitting_id)
+	var price := Style.price(fitting_tab,fitting_id)
+	if owned:
+		var active: bool = current[fitting_tab]==fitting_id
+		text("Только для пробного боя" if practice else "Характеристики корабля сохранятся",947,531,20,LIGHT_BLUE)
+		if active:
+			trim(Rect2(775,568,344,75),Finish.LAGOON)
+			text("Выбрано",947,605,27,PAPER,3)
+		else:
+			button("equip","Выбрать",947,605,332,76,SAIL,27)
+	elif price>0:
+		var can_buy := captain.wallet>=price
+		text("Станет доступно во всех наборах" if can_buy else "Не хватает %d монет"%(price-captain.wallet),947,531,20,LIGHT_BLUE)
+		if can_buy:
+			button("purchase","Купить за %d"%price,947,605,342,76,SAIL,26)
+		else:
+			trim(Rect2(779,567,336,76),Finish.NAVY)
+			text("Цена  %d"%price,947,605,26,PAPER)
+	else:
+		badge(Badge.LOCK,Vector2(947,551),57)
+		var req := Style.requirement(captain,fitting_tab,fitting_id)
+		text(req,947,615,fitted(req,24,526),PAPER)
+	if page==Page.PURCHASE:
+		veil()
+		targets.clear()
+		panel(Rect2(333,141,614,436))
+		text("Купить и надеть?",640,216,41,GOLD,0,SERIF)
+		text(name,640,283,31,PAPER)
+		icon(0,Vector2(517,352),49)
+		text("Цена  %d"%price,665,352,29,GOLD)
+		text("Останется монет   %d"%(captain.wallet-price),640,407,23,LIGHT_BLUE)
+		button("cancel_style","Отмена",510,487,219,70)
+		button("buy_style","Купить",770,487,219,70,SAIL)
+
+func _album():
+	var n := Style.count(captain.relics)
+	var got := bool(captain.relics & (1<<relic_id))
+	var route: int = Style.ROUTES[relic_id]
+	panel(Rect2(50,128,575,538))
+	text("Янтарный берег",337,188,42,GOLD,0,SERIF)
+	for i in 6:
+		var at := Vector2(166+i%3*170,305+i/3*160)
+		var unlocked := bool(captain.relics&(1<<i))
+		var rect := Rect2(at-Vector2(79,75),Vector2(158,150))
+		zone("relic_%d"%i,rect)
+		panel(rect,Finish.JADE_PANEL if i==relic_id else Finish.INK_PANEL)
+		treasure(i,at,116+4*sin(timer*3) if i==relic_id else 106,0,Color.WHITE if unlocked else Color("8c869d"))
+		if not unlocked:
+			badge(Badge.LOCK,at+Vector2(51,46),43)
+	text("Найдено  %d / 6"%n,337,591,26,MINT if n==6 else GOLD)
+	panel(Rect2(642,128,588,538))
+	if n==6:
+		vessel(7,Vector2(935,250+4*sin(timer*2)),176)
+	else:
+		treasure(relic_id,Vector2(935,250+4*sin(timer*2)),156)
+	text(Style.RELICS[relic_id],935,372,31,GOLD)
+	text("«"+Coast.LABELS[route]+"»",935,419,25,MINT)
+	var line: String = Style.LORE[relic_id] if got else Style.HINTS[relic_id]
+	text(line,935,468,fitted(line,20,514))
+	text("Облик «Нефритовый змей» открыт!" if n==6 else "Собери все шесть и открой «Нефритового змея»",935,508,19,LIGHT_BLUE)
+	if n==6:
+		button("relic_skin","К облику",935,587,325,70,SAIL,24)
+	else:
+		var access := captain.available(route) or practice
+		button("locate","К заданию" if access else "Путь к заданию",935,587,325,70,SAIL,24)
+
+func _orders():
+	var day := Orders.today()
+	var featured := Orders.featured(day)
+	var paid := captain.last_paid>=day
+	var mission: int = Orders.JOBS[order_index]
+	background(ARENA)
+	veil()
+	circle_button("home",Vector2(64,58),Badge.BACK)
+	_wallet(1150,55,captain.wallet)
+	text("Контракты",640,62,60,GOLD,7,SERIF)
+	trim(Rect2(132,27,178,54),Finish.PLAQUE)
+	badge(Badge.STAR,Vector2(168,55),41)
+	text("%d / 21"%captain.contract_stars(),235,55,22,GOLD)
+	for n in Orders.JOBS.size():
+		var p := Vector2(164+n*159,179)
+		zone("order_%d"%n,Rect2(p-Vector2(73,78),Vector2(146,157)))
+		if order_index==n:
+			draw_circle(p,68+sin(timer*5)*2,Color("ffe480"))
+		medallion(Orders.JOBS[n],p,119)
+		if n==featured:
+			treasure(7,p+Vector2(46,-43),52)
+		trim(Rect2(p.x-60,p.y+36,120,40),Finish.RIBBON)
+		stars(p+Vector2(0,54),captain.order_stars[n],29)
+	panel(Rect2(108,271,1064,409))
+	text(Orders.NAMES[order_index],640,331,41,GOLD,0,SERIF)
+	text(Coast.TASKS[mission],640,390,27,PAPER)
+	badge(Badge.STAR,Vector2(369,437),35)
+	text(Coast.MASTERY[mission],651,437,21,LIGHT_BLUE)
+	var gun: int = Orders.GUNS[order_index]
+	var wing: int = Orders.WINGS[order_index]
+	weapon(gun,Vector2(348,499),68)
+	crew(wing,Vector2(623,499),62)
+	text(Profile.ARMS[gun],474,499,22,PAPER)
+	text(Coast.CREW[wing],730,499,22,PAPER)
+	text("90 сек.",913,499,22,MINT)
+	if featured==order_index:
+		text("Награда дня уже получена" if paid else "За победу сегодня  +%d"%Orders.REWARD,400,569,24,GOLD)
+	else:
+		text("Свободный контракт",400,569,25,GOLD)
+	text("Выполнено  %d / 7"%Style.count(captain.orders),400,612,20,LIGHT_BLUE)
+	button("launch","В бой",872,589,322,76,SAIL,30)
+
+func _order_result(won: bool):
+	var job := trip.coast.job
+	text("Контракт выполнен!" if won else "Контракт сорван",640,128,48,GOLD,0,SERIF)
+	text(Orders.NAMES[trip.order],640,190,29,PAPER)
+	stars(Vector2(640,279),trip.stars(),93)
+	text(Coast.MASTERY[job] if won else Coast.TASKS[job],640,367,23,LIGHT_BLUE)
+	if trip.gold:
+		icon(0,Vector2(551,433),61)
+		text("+%d"%trip.gold,666,434,47,GOLD)
+	else:
+		text("Результат сохранён" if won else trip.coast.counter(),640,436,25,GOLD)
+	text("Звёзды контрактов  %d / 21"%captain.contract_stars(),640,500,21,LIGHT_BLUE)
+	button("retry","Повторить",481,597,258,71,SEA if won else SAIL,27)
+	button("orders","Контракты",799,597,258,71,SAIL if won else SEA,26)

@@ -172,6 +172,8 @@ static func enter(r,e: Dictionary,event: Dictionary):
 			e.hp = 22
 			e.max = 22
 		"engine","rear":
+			if r.order>=0 and role=="engine":
+				e.sealed=true
 			e.hp = 60
 			e.max = 60
 		"courier":
@@ -269,7 +271,9 @@ static func hint(r) -> String:
 			E.GATE: return "Наведи прицел на замок ворот"
 	for e in r.foes:
 		match e.get("role",""):
-			"engine","rear": return "По двигателям! Останови таран до разгона"
+			"engine","rear":
+				if r.order>=0: return "Сними щит! Наведи баллисту на передний таран"
+				return "По двигателям! Останови таран до разгона"
 			"scout": return "Сбей разведчицу до сигнала • +20% к вспышке"
 			"battery": return "Батарея в луче! Стреляй по ней"
 	match c.job:

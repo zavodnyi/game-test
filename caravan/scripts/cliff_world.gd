@@ -7,7 +7,7 @@ const ART := {Foe.GUARD:0,Foe.MORTAR:1,Foe.DART:2,Foe.ORE:3,Foe.CAGE:4,Foe.CRYST
 	Foe.SCORPION:6,Foe.KEEP:7,Foe.NODE:9,Foe.GUN:8,Foe.MISSILE:10}
 var run: Run
 
-func _cliffs(canvas: Rect2, t: float, scene: int):
+func _cliffs(canvas: Rect2, t: float, scene: int, light: Color):
 	var biome := scene-Coast.Place.AQUEDUCT
 	var sheet: Texture2D = TERRAIN[biome/2]
 	var half := sheet.get_height()/2.0
@@ -16,7 +16,7 @@ func _cliffs(canvas: Rect2, t: float, scene: int):
 		tint = Color(1.0,0.82,0.8)
 	elif run.leg > 0 and run.coast.job in Coast.FORKS:
 		tint = Color(.83,.94,1.0)
-	draw_texture_rect_region(sheet,canvas,Rect2(0,half*(biome%2)+3,sheet.get_width(),half-6),tint)
+	draw_texture_rect_region(sheet,canvas,Rect2(0,half*(biome%2)+3,sheet.get_width(),half-6),tint*light)
 	var water := scene in [Coast.Place.AQUEDUCT,Coast.Place.SHRINE]
 	if water:
 		_shimmer(t,scene)
@@ -144,7 +144,7 @@ func _trap(attack: String, p: Vector2, origin: Vector2):
 	var laser := attack=="Луч"
 	var tone := Color("ff5026") if laser else Color("3bd79b")
 	var pulse := absf(sin(run.journey*10))
-	if run.hook.windup > 0:
+	if run.hook.windup > 0 and not run.hook.has("lure"):
 		draw_rect(Rect2(bounds().position.x,p.y-55,p.x-bounds().position.x,110),Color(tone,.15+.17*pulse))
 		for y in [-55,55]:
 			draw_dashed_line(Vector2(bounds().position.x,p.y+y),p+Vector2(0,y),tone,4,20)

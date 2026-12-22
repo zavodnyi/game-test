@@ -8,9 +8,19 @@ func _initialize():
 		main.free()
 		quit(1)
 		return
+	# A headless smoke test exits before real audio buffers can drain.
+	main.captain.sound = false
 	root.add_child(main)
 	main._begin(1)
 	main._process(0.12)
 	var ok: bool = main.page == main.Page.SAIL and main.trip.foes.size() == 1
-	print("CARAVAN_PACK_OK" if ok else "Broken first wave")
+	main._action("skins")
+	ok = ok and main.page == main.Page.SKINS and main.Style.NAMES.size()==3
+	ok = ok and main.ATELIER.get_width()>0 and main.REGATTA.get_width()>0 and main.TREASURES.get_width()>0
+	main._go(main.Page.HOME)
+	main._action("orders")
+	main._action("launch")
+	main._process(0.12)
+	ok = ok and main.trip.order>=0 and main.trip.duration==90 and main.trip.legs()==1
+	print("CARAVAN_PACK_OK" if ok else "Broken first wave, wardrobe or contract")
 	quit(0 if ok else 1)

@@ -131,8 +131,13 @@ func stamp(id: int, pos: Vector2, width: float, color := Color.WHITE):
 func vessel(id: int, pos: Vector2, width: float, angle := 0.0, color := Color.WHITE):
 	if id==0:
 		unit(-1,pos,width,angle,color)
+	elif id>=4 and id<10:
+		_sprite(REGATTA,Rect2((id-4)%3*512,(id-4)/3*512,512,512),pos,width,angle,color)
 	else:
-		_sprite(SAILS,Rect2((id-1)%3*512,(id-1)/3*512,512,512),pos,width,angle,color)
+		passenger(id,pos,width,angle,color)
+
+func passenger(id: int, pos: Vector2, width: float, angle := 0.0, color := Color.WHITE):
+	_sprite(SAILS,Rect2((id-1)%3*512,(id-1)/3*512,512,512),pos,width,angle,color)
 
 func weapon(id: int,pos: Vector2,w: float, angle:=0.0,color:=Color.WHITE):
 	# The bolt tip extends into the next column, above the scattergun carriage.
@@ -146,3 +151,114 @@ func weapon(id: int,pos: Vector2,w: float, angle:=0.0,color:=Color.WHITE):
 
 func supply(id: int, pos: Vector2, width: float, angle:=0.0):
 	_sprite(SUPPLIES,Rect2(id%3*418+2,id/3*418+2,414,414),pos,width,angle,Color.WHITE)
+
+const REGATTA = preload("res://art/regatta.png")
+const TREASURES = preload("res://art/keepsakes.png")
+const PALETTES := [MINT, Color("7dfaff"), RED, GOLD, Color("56e5ff"), Color("d7acff"),
+	Color("ff9fca"), Color("5bff8c"), Color("a6f2ff"), Color("ff793e")]
+
+func treasure(id: int, pos: Vector2, width: float, angle := 0.0, tint := Color.WHITE):
+	var tile := id+8
+	_sprite(TREASURES,Rect2(tile%4*313.5+3, tile/4*313.5+2,307,309),pos,width,angle,tint)
+
+func pennant(id: int, pos: Vector2, width: float, t: float, moving := false):
+	# The admiral's flag is woven from the ice cloth, with prismatic
+	# threads, gold embroidery and three twinkling stars.
+	var admiral := id==9
+	var n := 5 if admiral else id-1
+	var src := Rect2(n%4*313.5+3, n/4*313.5+51,307,211)
+	if not moving and not admiral:
+		_sprite(TREASURES,src,pos,width,0.0,Color.WHITE)
+		return
+	# Fix the sewn edge to the pin. The ripple increases towards the loose tip.
+	var size := src.size * width / src.size.x
+	for i in 12:
+		var u := i/12.0
+		var wave := sin(6.7*u+5*t)*width*.054*(1-u) if moving else 0.0
+		var shade := Color.from_hsv(fposmod(.7+.48*u+.09*t,1.),.78,1.3) if admiral else Color.WHITE
+		var clip := Rect2(src.position+Vector2(u*src.size.x,0),Vector2(src.size.x/12.0,src.size.y))
+		draw_texture_rect_region(TREASURES,Rect2(pos+Vector2((u-.5)*size.x,wave-size.y*.5),
+			Vector2(size.x/12.0+0.65,size.y)),clip,shade)
+	if admiral:
+		var gem := pos+width*Vector2(.095,.012+.016*sin(4+t*5))
+		draw_circle(gem,.197*width,GOLD,true,-1,true)
+		draw_circle(gem,.173*width,Color("422562"),true,-1,true)
+		badge_star(gem,width*.338,1.0)
+		for k in [-1,1]:
+			badge_star(gem+Vector2(-.32,.109*k)*width,width*(.108+.043*sin(4*t+k)),.98)
+
+func wake_art(id: int, pos: Vector2, length: float, t: float, ship_id: int, sample := false):
+	if id==7:
+		if sample:
+			draw_arc(pos-Vector2(length*.49,0),length*.24,0,TAU,32,LIGHT_SILVER,4,true)
+			draw_line(pos+Vector2(-.66,.17)*length,pos+Vector2(-.32,-.17)*length,LIGHT_SILVER,4,true)
+		return
+	var unit_size := length*.073
+	if id==6 or id==4:
+		for lane in 3:
+			var line := PackedVector2Array()
+			for k in 18:
+				var u := k/17.0
+				line.append(pos+Vector2(-u*length,length*u*(0.09*sin(8*u+t*4+lane)-0.07*lane)))
+			var col: Color = ([Color("7750f1"),Color("3bc0ff"),MINT] if id==6 else [RED,Color("ff8434"),GOLD])[lane]
+			draw_polyline(line,Color(col,.68),unit_size*1.1,true)
+	var count := 9 if sample else 15
+	for j in count:
+		var u := fposmod(t*(.66 if id==3 else 1.24)+j/float(count),1.)
+		var pulse := .72+.27*sin(t*4.3+j*5.2)
+		var fade := 1.0-u*u
+		var size := unit_size*fade*(0.46+0.9*pulse)
+		# Do not triangulate sub-pixel hearts/stars as the trail expires.
+		if size<.8: continue
+		var at := pos+Vector2(-length*u,length*(u*(.24*sin(j*91.0+u*7.0)-.12)))
+		match id:
+			1:
+				draw_circle(at,size,Color("6feafe85"),true,-1,true)
+				draw_arc(at,size,0,TAU,16,Color(PAPER,fade),1.6,true)
+				draw_circle(at-Vector2.ONE*size*.34,size*.24,Color(1,1,1,fade))
+			2:
+				badge_star(at,size*3,fade)
+			3:
+				draw_set_transform(at,u*5+j,Vector2(.74,1.37))
+				draw_circle(Vector2.ZERO,size,Color(Color("ff79b5"),fade),true,-1,true)
+				draw_circle(Vector2.ONE*size*.28,size*.61,Color(Color("ffe3eb"),fade))
+				draw_set_transform(Vector2.ZERO)
+			5:
+				for k in 3:
+					var v := Vector2.from_angle(k*PI/3+u*PI)*size*1.2
+					draw_line(at-v,at+v,Color(Color("b8faff"),fade),2.1,true)
+			8:
+				var c := Color(Color("ff507e"),fade)
+				for k in [-1,1]:
+					draw_circle(at+Vector2(k*size*.46,0),size*.55,c,true,-1,true)
+				draw_colored_polygon(PackedVector2Array([at+Vector2(-size,0),at+Vector2(size,0),at+Vector2(0,size*1.25)]),c)
+			9: icon(0,at,size*2.7,Color(1,1,1,fade))
+			_:
+				var hue: Color = PALETTES[ship_id] if id==0 else GOLD if id==4 else PAPER
+				jewel(at,size,Color(hue,fade))
+				jewel(at,size*.5,Color(1,1,1,fade))
+
+const LIGHT_SILVER := Color("e2fff7")
+func badge_star(at: Vector2, size: float, fade: float):
+	var star := PackedVector2Array()
+	for i in 10:
+		star.append(at+Vector2.from_angle(i*PI*.2-PI*.5)*size*(.51 if i%2==0 else .25))
+	draw_colored_polygon(star,Color(GOLD,fade))
+	jewel(at,size*.22,Color(PAPER,fade))
+
+func flagship(ship_id: int, flag_id: int, wake_id: int, at: Vector2, width: float, angle: float, t: float, shade := Color.WHITE):
+	var crystal := at+Vector2(-.044 if ship_id>=4 else 0.,.445).rotated(angle)*width
+	wake_art(wake_id,crystal,width*.68,t,ship_id)
+	if flag_id>0:
+		# Older skins have a sewn streamer on the mast. Mount their new
+		# pennant at the stern so neither the captain nor sail is covered.
+		var top := Vector2(-.095,-.37) if ship_id>=4 else Vector2(-.355,-.16)
+		var pin := at+top.rotated(angle)*width
+		if ship_id<4:
+			var base := at+Vector2(-.355,.23).rotated(angle)*width
+			draw_line(base,pin-Vector2(0,width*.115),DARK,width*.022,true)
+			draw_line(base,pin-Vector2(0,width*.115),GOLD,width*.012,true)
+			jewel(pin-Vector2(0,width*.127),width*.025,GOLD)
+		var w := width*(.36 if ship_id>=4 else .31)
+		pennant(flag_id,pin-Vector2(w*.46,0),w,t,true)
+	vessel(ship_id,at,width,angle,shade)

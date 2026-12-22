@@ -39,6 +39,10 @@ static func burst(r: Run) -> bool:
 
 static func direct(r: Run, response_delay := 0.0):
 	if r.can_dodge() and r.window-r.remaining >= response_delay:
+		if r.gong()!=Vector2.ZERO:
+			r.steer(r.gong())
+			r.stop_shooting()
+			return
 		r.dodge()
 	# Let the sorcerers in the tutorial show their attack before firing.
 	if r.coast.job == Coast.Job.DEPARTURE and r.coast.intercepted < 2:

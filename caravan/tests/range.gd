@@ -16,7 +16,12 @@ static func fly(r: Run,style: String,frame: int,random: RandomNumberGenerator):
 	var casual := style=="mixed"
 	if frame%15==0:
 		if r.can_dodge():
-			if r.hook.is_empty() or r.hook.has("attack") or style in ["hold","spam"]:
+			if r.gong()!=Vector2.ZERO and style in ["mixed","precise"]:
+				if exact or random.randf()>=.20:
+					var offset := Vector2.ZERO if exact else Vector2(random.randf_range(-85,85),random.randf_range(-85,85))
+					tap(r,r.gong()+offset)
+				return
+			elif r.hook.is_empty() or r.hook.has("attack") or style in ["hold","spam"]:
 				r.dodge()
 			elif r.knot()!=Vector2.ZERO:
 				tap(r,r.knot())

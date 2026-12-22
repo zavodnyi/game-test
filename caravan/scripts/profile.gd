@@ -20,13 +20,24 @@ var best := 0
 var music := true
 var sound := true
 const ARMS := ["Сокол","Баллиста","Картечница"]
-const SKINS := ["Солнечный","Бирюзовый шёлк","Алый крюк","Рассвет над портом"]
+const Style = preload("res://scripts/fittings.gd")
+const Orders = preload("res://scripts/orders.gd")
+const SKINS = Style.SHIPS
 const FEATS := ["Три перехвата подряд","Две цели одним болтом","Три осы одним залпом",
 	"Доведи торговца с 75%","Шёлк без ремонта","Корсар без захвата"]
 var gun := 0
 var traits := [0,0,0]
 var seals := 0
-var skin := 0
+var purchases := [0,0,0]
+var relics := 0
+var orders := 0
+var order_stars := [0,0,0,0,0,0,0]
+var last_paid := -1
+var slot := 0
+var looks := [[0,0,0],[0,1,1],[0,0,7]]
+var skin: int:
+	get: return looks[slot][0]
+	set(value): looks[slot][0]=value
 var camp := {}
 var access := []
 var path: String
@@ -57,9 +68,21 @@ func _init(filename := "user://caravan.cfg"):
 		gun = 0
 	for i in 3:
 		traits[i] = clampi(int(cfg.get_value("dock","perk%d"%i,0)),0,1)
-	skin = clampi(int(cfg.get_value("dock","skin",0)),0,3)
-	if not has_skin(skin):
-		skin = 0
+	relics = int(cfg.get_value("album","relics",0)) & Style.ALL_RELICS
+	last_paid = int(cfg.get_value("album","paid",-1))
+	for i in order_stars.size():
+		var mask := int(cfg.get_value("album","order%d"%i,0)) & 7
+		if mask & 1:
+			order_stars[i] = mask
+			orders |= 1<<i
+	for tab in purchases.size():
+		purchases[tab] = int(cfg.get_value("looks","purchases%d"%tab,0))
+	slot = clampi(int(cfg.get_value("looks","active",0)),0,looks.size()-1)
+	looks[0][0] = clampi(int(cfg.get_value("dock","skin",0)),0,3)
+	for n in looks.size():
+		for tab in Style.TABS.size():
+			var id := int(cfg.get_value("looks","slot%d_%d"%[n,tab],looks[n][tab]))
+			looks[n][tab] = id if Style.owns(self,tab,id) else 0
 	var saved = cfg.get_value("dock","camp",{})
 	if saved is Dictionary and saved.get("v",0)==1 and saved.get("job",-1) in range(Coast.COUNT) and available(saved.job) and saved.has("state"):
 		camp = saved
@@ -79,6 +102,15 @@ func save() -> bool:
 	cfg.set_value("coast","access",access)
 	cfg.set_value("dock","gun",gun)
 	cfg.set_value("dock","skin",skin)
+	cfg.set_value("album","relics",relics)
+	cfg.set_value("album","paid",last_paid)
+	for i in order_stars.size():
+		cfg.set_value("album","order%d"%i,order_stars[i])
+	cfg.set_value("looks","active",slot)
+	for tab in purchases.size():
+		cfg.set_value("looks","purchases%d"%tab,purchases[tab])
+		for n in looks.size():
+			cfg.set_value("looks","slot%d_%d"%[n,tab],looks[n][tab])
 	cfg.set_value("dock","seals",seals)
 	cfg.set_value("dock","camp",camp)
 	for i in 3:
@@ -121,7 +153,40 @@ func has_arm(id: int) -> bool:
 	return id == 0 or (id == 1 and stars[Coast.Job.MAIL] != 0) or (id == 2 and stars[Coast.Job.TENT] != 0)
 
 func has_skin(id: int) -> bool:
-	return id==0 or (id==1 and seals&16!=0) or (id==2 and seals&32!=0) or (id==3 and seals==63)
+	return Style.owns(self,Style.Section.SHIP,id)
+
+func outfit() -> Array:
+	return looks[slot].duplicate()
+
+func equip(tab: int, id: int, purchase := false) -> bool:
+	if not Style.valid(tab,id): return false
+	var price := Style.price(tab,id)
+	var owned := Style.owns(self,tab,id)
+	if purchase:
+		if owned or price<=0 or price>wallet: return false
+		wallet -= price
+		purchases[tab] |= 1<<id
+	elif not owned:
+		return false
+	looks[slot][tab]=id
+	return true
+
+func contract_stars() -> int:
+	var total := 0
+	for mask in order_stars:
+		total += Style.count(mask)
+	return total
+
+func complete_order(index: int, day: int, mask: int) -> int:
+	if index<0 or index>=order_stars.size() or not (mask & 1):
+		return 0
+	order_stars[index] |= mask & 7
+	orders |= 1<<index
+	if index!=Orders.featured(day) or day<=last_paid:
+		return 0
+	last_paid=day
+	wallet+=Orders.REWARD
+	return Orders.REWARD
 
 func available(job: int) -> bool:
 	if job < 0 or job >= stars.size():

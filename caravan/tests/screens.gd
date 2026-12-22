@@ -30,7 +30,8 @@ func click(key: String):
 func _initialize():
 	await process_frame
 	game = preload("res://main.tscn").instantiate()
-	game.captain = game.Profile.new("user://visual-test.cfg")
+	var path := "user://visual-%d.cfg"%Time.get_ticks_usec()
+	game.captain = game.Profile.new(path)
 	game.captain.wallet = 541
 	game.captain.levels = [0,0,0]
 	game.captain.runs = 0
@@ -92,5 +93,7 @@ func _initialize():
 	await snap("lost")
 	if game.page != game.Page.TALLY or game.trip.phase != r.Phase.WRECK:
 		issues += 1
+	for suffix in ["",".bak"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))
 	print("Issues ",issues)
 	quit(1 if issues else 0)

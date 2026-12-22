@@ -4,7 +4,7 @@ extends RefCounted
 enum Job { DEPARTURE, PASS, WATER, SWARM, LIGHT, CORSAIR, BRIDGE, ORE, STING, BATTERY, CRYSTAL, KEEP, MAIL, TENT, SILK, RAMS, DANCE, LOOP,
 	MEDIC, GLASS, CLOCK, TWINS, RANGE, SLALOM, RETURN }
 enum Ally { GUNNER, SHIELD, ENGINEER }
-enum Event { GATE, FLASK, LANTERN, MINE, LETTER, CHAIN, HARPOON, FUSE, RIGGING, SAIL, STAFF, MAST, AID, BOAT, VANE, FLAG, RESCUE }
+enum Event { GATE, FLASK, LANTERN, MINE, LETTER, CHAIN, HARPOON, FUSE, RIGGING, SAIL, STAFF, MAST, AID, BOAT, VANE, FLAG, RESCUE, RELIC }
 enum Place { PORT, ROCKS, SUN, WELLS, BEACON, HIVE, FORT, AQUEDUCT, MINE, SHRINE, WALL, CAVES, FOUNDRY, BAZAAR, NIGHT }
 # Values of Job are permanent save keys. Only STORY defines their order.
 const STORY := [0,1,12,2,3,13,14,15,16,17,4,5,6,7,8,9,10,11]
@@ -89,7 +89,7 @@ const TASKS := [
 	"Победи корсара у крепости.",
 	"Освободи 4 из 6 пленников.",
 	"Разбей 5 из 8 золотых жил.",
-	"Сломай щит и победи скорпиона.",
+	"Бей в гонг и победи скорпиона.",
 	"Уничтожь 4 из 6 мортир.",
 	"Разбей 4 из 6 пар кристаллов.",
 	"Разбей пушки и взорви котёл.",
@@ -162,7 +162,7 @@ const MARK_LIMIT := 470.0
 const GATE_ROOM := 103.0
 
 # Scalar route state is saved at a safe stop with the two RNG states.
-var log := {"aims":0,"kits":0,"lamps":5,"sand":138.0,"boats":[0,0],"bolts":0,"missed":0,"full":false,
+var log := {"treasure":false,"aims":0,"kits":0,"lamps":5,"sand":138.0,"boats":[0,0],"bolts":0,"missed":0,"full":false,
 	"early":false,"merchant":0,"silk":3,"mended":false,"sails":0,"breach":0,
 	"fast":0,"chain":0,"best":0,"mast":3,"battery":0,"returned":0,"counter":0,"streak":0,"seals":0}
 var timing := RandomNumberGenerator.new()

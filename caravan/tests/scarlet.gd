@@ -139,17 +139,34 @@ func bosses():
 		var boss := r._spawn(kind,1030)
 		r.step(1./60)
 		r._hit(boss,100,true)
-		check(boss.hp==boss.max and r.foes.size()==3,"shield blocks hits")
-		strike(r,r.foes[1])
-		check(Siege.protected(boss) and boss.shields==1,"one pod left")
-		strike(r,r.foes[2])
-		r._hit(boss,380,true)
-		check(not Siege.protected(boss) and boss.hp==boss.max-380,"weak point exposed")
+		check(boss.hp==boss.max and Siege.protected(boss),"shield blocks hits")
 		if keep:
+			check(r.foes.size()==3,"two cannons")
+			strike(r,r.foes[1])
+			check(Siege.protected(boss) and boss.shields==1,"one pod left")
+			strike(r,r.foes[2])
+			r._hit(boss,380,true)
+			check(not Siege.protected(boss) and boss.hp==boss.max-380,"weak point exposed")
 			check(boss.open==Siege.BOILER_TIME and r.coast.openings==1,"boiler first cycle")
 			boss.open = 0.01
-		r.step(1./60)
-		check(boss.shields==2 and r.foes.size()==3,"defenses return")
+			r.step(1./60)
+			check(boss.shields==2 and r.foes.size()==3,"defenses return")
+		else:
+			check(r.foes.size()==1 and r.gong()==Vector2.ZERO,"no turrets or early gong")
+			for cycle in 2:
+				boss.cd=0
+				r.step(1./60)
+				var lure := r.gong()
+				check(lure.x>0 and (lure.y<365)==(cycle==0),"gong alternates")
+				r.steer(lure)
+				r.stop_shooting()
+				check(not r.can_dodge() and Siege.protected(boss),"wait for impact")
+				for k in 45: r.step(1./60)
+				check(not Siege.protected(boss) and r.hp==100 and r.coast.stings==0,"sting redirected into rock")
+				if cycle==0:
+					r._hit(boss,380,true)
+					r.step(1./60)
+					check(Siege.protected(boss),"armour returns at half health")
 		for avoid in [true,false]:
 			boss.casts = 0
 			boss.cd = 0.01

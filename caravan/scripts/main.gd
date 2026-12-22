@@ -92,16 +92,22 @@ func _notification(what: int):
 		NOTIFICATION_WM_GO_BACK_REQUEST:
 			_back()
 
-func _begin(route_seed := 0, mission := -1, restore := false):
+func _begin(route_seed := 0, mission := -1, restore := false, contract := -1):
 	if practice:
 		if not demo or mission < 0 or mission >= Coast.COUNT:
 			return
 	elif mission != -1 and not captain.available(mission):
 		return
 	first_award = 0
+	new_relic = -1
+	unlock_news = ""
+	var look := _current_look()
 	trip = Run.new([2,2,2] if practice else captain.levels,route_seed,storm,mission,
 		trial_wing if practice else captain.wing,
-		trial_gun if practice else captain.gun, captain.traits[trial_gun if practice else captain.gun], captain.skin)
+		trial_gun if practice else captain.gun, captain.traits[trial_gun if practice else captain.gun],look[0],contract,Orders.today() if contract>=0 else -1)
+	trip.flag=look[1]
+	trip.wake=look[2]
+	trip.found_relics=0 if practice else captain.relics
 	if restore:
 		Mooring.restore(trip,captain.camp)
 	trip.effect.connect(_cue)
@@ -146,6 +152,16 @@ func _finish(abandon := false):
 		_go(Page.TALLY)
 		mixer.cue("win" if victory else "loss")
 		return
+	var old := Style.unlocks(captain)
+	if trip.order>=0:
+		bonus = 0
+		trip.gold=captain.complete_order(trip.order,trip.order_day,trip.stars())
+		if victory:
+			_save()
+			_collect_news(old)
+		_go(Page.TALLY)
+		mixer.cue("win" if victory else "loss")
+		return
 	var news := ""
 	if trip.coast:
 		var job := trip.coast.job
@@ -173,8 +189,13 @@ func _finish(abandon := false):
 		if victory and not captain.stars[job] and job in [Coast.Job.MAIL,Coast.Job.TENT]:
 			news = "На верфи открыта " + ("баллиста!" if job==Coast.Job.MAIL else "картечница!")
 	if victory and trip.coast:
+		var item := Style.relic(trip)
+		if item>=0 and not (captain.relics & (1<<item)):
+			new_relic=item
+			captain.relics |= 1<<item
 		first_award = captain.mark(trip.coast.job,trip.stars())
 		trip.gold += first_award
+	_collect_news(old)
 	captain.complete(trip.gold,victory)
 	_save()
 	bonus = trip.gold / 2
@@ -182,6 +203,31 @@ func _finish(abandon := false):
 	if news:
 		_notify(news)
 	mixer.cue("win" if victory else "loss")
+
+func _collect_news(old: Array):
+	var names := PackedStringArray()
+	for item in Style.unlocks(captain):
+		if not item in old:
+			names.append(item)
+	unlock_news = "\n".join(names)
+
+func _apply_style(purchase: bool):
+	if practice:
+		if not purchase:
+			trial_look[fitting_tab]=fitting_id
+		return
+	var old := captain.outfit()
+	var coins: int = captain.wallet
+	var bits: int = captain.purchases[fitting_tab]
+	if not captain.equip(fitting_tab,fitting_id,purchase):
+		return
+	if not captain.save():
+		captain.looks[captain.slot]=old
+		captain.wallet=coins
+		captain.purchases[fitting_tab]=bits
+		_notify("Не удалось сохранить облик")
+		return
+	mixer.cue("buy" if purchase else "pickup")
 
 func _save():
 	if not captain.save():
@@ -237,6 +283,7 @@ func _action(key: String):
 				practice = true
 				trial_wing = captain.wing
 				trial_gun = captain.gun
+				trial_look = captain.outfit()
 				selected = Coast.PER_REGION
 				_go(Page.CHART)
 		"chart":
@@ -265,8 +312,15 @@ func _action(key: String):
 		"current":
 			selected = Coast.SIDE.get(selected,captain.unlocked())
 			_go(Page.CHART)
+		"orders":
+			if page==Page.HOME: order_index=Orders.featured(Orders.today())
+			_go(Page.ORDERS)
+		"launch":
+			if page==Page.ORDERS: _begin(0,-1,false,order_index)
 		"sail","retry":
-			if not practice and not captain.camp.is_empty() and selected not in Coast.KITS:
+			if page==Page.TALLY and trip.order>=0:
+				_begin(0,-1,false,trip.order)
+			elif not practice and not captain.camp.is_empty() and selected not in Coast.KITS:
 				if key=="retry":
 					_continue()
 				else:
@@ -279,10 +333,43 @@ func _action(key: String):
 				captain.camp = {}
 				_save()
 				_begin(0,selected)
-		"arsenal","log","skins":
+		"arsenal","log","skins","relics":
 			if page in [Page.HOME,Page.CHART,Page.YARD]:
 				dock_from = page
-			_go({"arsenal":Page.ARSENAL,"log":Page.LOG,"skins":Page.SKINS}[key])
+			if key=="skins":
+				fitting_tab=0
+				fitting_id=_current_look()[0]
+			if key=="relics":
+				for n in Style.RELICS.size():
+					if not (captain.relics & (1<<n)):
+						relic_id=n
+						break
+			_go({"arsenal":Page.ARSENAL,"log":Page.LOG,"skins":Page.SKINS,"relics":Page.RELICS}[key])
+		"locate":
+			var job: int = Style.ROUTES[relic_id]
+			if not practice and not captain.available(job):
+				job=Coast.SIDE.get(job,job)
+				while not captain.available(job):
+					job=Coast.STORY[Coast.STORY.find(job)-1]
+			selected=job
+			_go(Page.CHART)
+		"relic_skin":
+			fitting_tab=0
+			fitting_id=7
+			_go(Page.SKINS)
+		"equip":
+			if page==Page.SKINS:
+				_apply_style(false)
+				_go(Page.SKINS)
+		"purchase":
+			if page==Page.SKINS and not practice and not Style.owns(captain,fitting_tab,fitting_id):
+				var price := Style.price(fitting_tab,fitting_id)
+				if price>0 and price<=captain.wallet: _go(Page.PURCHASE)
+		"cancel_style": _go(Page.SKINS)
+		"buy_style":
+			if page==Page.PURCHASE:
+				_apply_style(true)
+				_go(Page.SKINS)
 		"dock_back": _go(dock_from)
 		"camp": _go(Page.STOP)
 		"water":
@@ -348,11 +435,22 @@ func _action(key: String):
 				if not practice and captain.has_arm(id):
 					captain.traits[id] = key.right(1).to_int()
 					_save()
-			elif key.begins_with("skin_") and page==Page.SKINS:
-				var id := key.right(1).to_int()
-				if captain.has_skin(id):
-					captain.skin = id
+			elif page==Page.SKINS:
+				var id := key.get_slice("_",1).to_int()
+				if key.begins_with("category_") and id in range(3):
+					fitting_tab=id
+					fitting_id=_current_look()[id]
+				elif key.begins_with("fitting_") and Style.valid(fitting_tab,id):
+					fitting_id=id
+				elif key.begins_with("slot_") and not practice and id in range(3):
+					captain.slot=id
+					fitting_id=_current_look()[fitting_tab]
 					_save()
+				_go(Page.SKINS)
+			elif key.begins_with("relic_") and page==Page.RELICS:
+				relic_id=key.right(1).to_int()
+			elif key.begins_with("order_") and page==Page.ORDERS:
+				order_index=key.right(1).to_int()
 			elif key.begins_with("wing") and page == Page.ESCORT:
 				if practice:
 					trial_wing = key.right(1).to_int()
@@ -385,9 +483,13 @@ func _back():
 		Page.FORK: _go(Page.STOP)
 		Page.CONFIRM: _go(Page.YARD)
 		Page.INDEX,Page.ESCORT,Page.REPLACE: _go(Page.CHART)
-		Page.ARSENAL,Page.LOG,Page.SKINS: _go(dock_from)
+		Page.ARSENAL,Page.LOG,Page.SKINS,Page.RELICS: _go(dock_from)
+		Page.PURCHASE: _go(Page.SKINS)
+		Page.ORDERS: _go(Page.HOME)
 		Page.TALLY:
-			if trip.coast:
+			if trip.order>=0:
+				_go(Page.ORDERS)
+			elif trip.coast:
 				_action("chart")
 			else:
 				_go(Page.HOME)

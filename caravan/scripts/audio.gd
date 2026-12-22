@@ -1,6 +1,6 @@
 extends Node
 
-const CUES := ["tap","buy","fire","hit","kill","hurt","magic","sun","camp","win","loss",
+const CUES := ["gong","treasure","tap","buy","fire","hit","kill","hurt","magic","sun","camp","win","loss",
 	"gate","pickup","shield","heal","warning","rescue","shatter","rocket","beam"]
 const TRACKS := [preload("res://sound/road.ogg"),preload("res://sound/lagoon.ogg"),
 	preload("res://sound/raid.ogg"),preload("res://sound/crags.ogg"),preload("res://sound/siege.ogg")]
