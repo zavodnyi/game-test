@@ -267,7 +267,7 @@ func _help():
 	frame(Rect2(194,64,892,594))
 	text("Как играть",640,132,52,GOLD,0,SERIF)
 	var guides := [
-		[1,"Удерживай врага и веди палец к следующему.","Золотой прицел — очередь. Белый — одиночный выстрел."],
+		[1,"Коснись врага или задержи на нём прицел.","Золотой прицел даёт очередь. После рывка целься снова."],
 		[7,"Сбивай фиолетовые заряды ядрами.","Зарядил солнце? Коснись его для вспышки."],
 		[3,"Мина или крюк? Жми «Уворот» слева внизу.","Успей до конца шкалы. Стрельбу можно продолжать."],
 		[5,"Наводи прицел на кольца, фляги и огни.","Через отмеченные ворота караван пройдёт сам."]]
@@ -305,7 +305,16 @@ func _response():
 func _hud():
 	box(Rect2(49,31,255,52),BASE,25,GOLD,2)
 	icon(3,Vector2(64,60),77)
-	meter(Rect2(100,39,194,36),float(trip.hp)/trip.max_hp,Color("21c994") if trip.hp>31 else RED)
+	var hp_fraction := float(trip.hp)/trip.max_hp
+	var tone := RED if hp_fraction <= 0.3 else GOLD if hp_fraction < 0.6 else Color("21c994")
+	meter(Rect2(100,39,194,36),hp_fraction,tone)
+	if trip.loss_time > 0.0:
+		# Hold the lost segment briefly and ease it away behind the current HP.
+		var w := 186.0 * minf(trip.lost_hp,trip.max_hp-trip.hp) / trip.max_hp
+		w *= smoothstep(0.0,0.65,trip.loss_time)
+		if w > 1:
+			draw_rect(Rect2(104+186*hp_fraction,43,w,28),Color("ff693d"))
+		text("−%d" % trip.lost_hp,352,56,30,Color(PAPER,minf(1,trip.loss_time*4)),7,SANS,Color("921b24"))
 	text("%d / %d" % [trip.hp,trip.max_hp],196,56,22,PAPER,4)
 	box(Rect2(409,24,462,64),Color("19233bea"),25,Color("ffde89"),2)
 	text("%d / %d   •   %s"%[trip.leg+1,trip.legs(),trip.title()],640,45,24)
@@ -341,16 +350,18 @@ func _hud():
 	if trip.can_dodge():
 		if trip.coast and trip.coast.job < 2:
 			_hint("Жми «Уворот» слева, пока горит шкала")
+	elif boss and trip.reacquire > 0:
+		_hint("Босс сменил курс! Наведи прицел снова")
 	elif trip.leg == 0 and trip.time < 5:
-		var hint := "Удерживай врага и переводи прицел на следующего"
+		var hint := "Для очереди задержи прицел на враге"
 		if trip.coast:
-			hint = ["Удерживай врага и переводи прицел на следующего","Наводи прицел на зелёные кольца ворот",
+			hint = ["Для очереди задержи прицел на враге","Наводи прицел на зелёные кольца ворот",
 				"Наведи прицел на флягу, чтобы забрать её","Прибереги вспышку для роя ос",
 				"Отмечай прицелом огни и кольца ворот","Отмечай ворота. У крепости жди крюк!"][trip.coast.job]
 		_hint(hint)
 	elif trip.leg == 0 and trip.time < 10 and (not trip.coast or trip.coast.job==0):
 		_hint("Сбивай фиолетовые заряды, чтобы зарядить солнце")
-	elif trip.trigger and not trip.aimed() and trip.foes.size() and trip.leg==0 and trip.time<20:
+	elif trip.trigger and trip.settling <= 0 and not trip.aimed() and trip.foes.size() and trip.leg==0 and trip.time<20:
 		_hint("Переведи прицел на врага для новой очереди")
 	elif ready and trip.leg == 0 and trip.time < 19:
 		_hint("Вспышка поражает всех врагов")

@@ -15,7 +15,7 @@ func start(voyage: Run):
 
 func animate(kind: String, at: Vector2, amount: int):
 	if kind == "hurt":
-		rumble = 0.21
+		rumble = clampf(0.14 + amount*0.005,0.18,0.26)
 	elif kind == "sun":
 		rumble = 0.14
 	sparks.append({"type":kind, "p":at, "value":amount, "age":0.0,
@@ -145,6 +145,11 @@ func _enemy(e: Dictionary):
 		draw_arc(p,e.r+7,0,TAU,32,Color("acffffdb"),3,true)
 	if e.hit > 0.04:
 		tint = Color(1.7,1.35,1.1)
+	if boss and e.get("turn",0) > 0:
+		var side := 1.0 if e.flank == Run.HIGH else -1.0
+		for i in range(-2,3):
+			var a := p + Vector2(32*i,side*(49+8*abs(i)))
+			draw_line(a,a+Vector2(0,side*(114-10*abs(i))),Color("ffebb2a9"),4,true)
 	if e.kind == Run.Foe.CORSAIR:
 		crew(3,p+Vector2(45*e.hit,0),w*1.16,.045*sin(e.t*2.1)+.5*e.hit,tint)
 	else:
@@ -221,8 +226,19 @@ func _effects():
 		var u: float = f.age/f.life
 		var p: Vector2 = f.p
 		var flash := pow(1.0-u, 2)
-		var tone := RED if f.type == "hurt" else MINT if f.type == "sun" else GOLD
+		var tone := MINT if f.type == "sun" else GOLD
 		if f.type == "warning":
+			continue
+		if f.type == "turn":
+			draw_arc(p,78+116*u,0,TAU,48,Color(GOLD,flash),7,true)
+			continue
+		if f.type == "hurt":
+			var origin := p + Vector2(74,0)
+			draw_arc(origin,24+102*(1-flash),-1.6,1.6,32,Color(RED,flash),14*flash+1,true)
+			for j in 9:
+				var dir := Vector2.from_angle(-1.6+j*0.4)
+				var q := origin+dir*(35+(85+j%3*17)*(1-flash))
+				draw_line(q,q+dir*(22*flash),Color(PAPER if j%2 else RED,flash),5,true)
 			continue
 		if f.type == "signal_ray":
 			if u < .38:
@@ -254,12 +270,10 @@ func _effects():
 			var dir := Vector2.from_angle(2.4*j+1)
 			var q := p + dir*(0.68+0.08*j)*strength*(1.0-flash) + Vector2(0,u*u*27)
 			draw_line(q,q+dir*(1-u)*14,Color(tone,1-u),4*flash+0.1)
-		if f.value and f.type != "hit" and u < 0.88:
+		if f.type == "kill" and u < 0.88:
 			var y := p.y - 43 - 74*u
-			var coin: bool = f.type == "kill"
-			text(("+" if coin else "−")+str(f.value),p.x,y,27,GOLD if coin else RED,6)
-			if coin:
-				icon(0,Vector2(p.x+36,y),27)
+			text("+"+str(f.value),p.x,y,27,GOLD,6)
+			icon(0,Vector2(p.x+36,y),27)
 
 func _draw():
 	if not run:
@@ -284,10 +298,14 @@ func _draw():
 			if focused:
 				var dir := Vector2.from_angle(a+.34)
 				draw_line(dest+dir*(r-5),dest+dir*(r+10),tint,5,true)
+		if run.settling > 0:
+			draw_arc(dest,r+5,-PI/2,-PI/2+TAU*(1.0-run.settling/Run.FOCUS_TIME),24,GOLD,4,true)
 		draw_circle(dest,3,Color("fff7a2"))
 	for ball in run.threats:
 		draw_line(ball.p,ball.p-ball.v*0.15, Color("b82bf991"),16)
 		draw_circle(ball.p,24, Color("991b9961"))
+		if ball.damage == Run.BOSS_SHOT:
+			draw_arc(ball.p,19,0,TAU,20,Color("ff973f"),4,true)
 		draw_circle(ball.p,16, Color("762378"))
 		draw_circle(ball.p,12, Color("f04fe8"))
 		draw_circle(ball.p,7, Color("fff2fc"))

@@ -285,6 +285,6 @@ func _input(e: InputEvent):
 	elif e is InputEventScreenDrag and page == Page.SAIL:
 		var p := to_local(e.position)
 		# Tiny touch jitter must not silently acquire a new target after a kill.
-		if e.index == pointer and p.distance_squared_to(last_point) >= 8 * 8:
+		if e.index == pointer and p.distance_squared_to(last_point) >= Run.DRAG_SLOP * Run.DRAG_SLOP:
 			last_point = p
 			trip.steer(p)

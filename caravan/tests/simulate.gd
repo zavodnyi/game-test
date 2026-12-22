@@ -8,7 +8,7 @@ func check(test: bool, label: String) -> void:
 		failures += 1
 		printerr("FAILED ",label)
 
-func simulate(identifier: int, reaction: int, greed: bool, storm := false, rank := 0) -> Array:
+func simulate(identifier: int, reaction: int, greed: bool, storm := false, rank := 0, defend := false) -> Array:
 	var run = Run.new([rank,rank,rank], identifier, storm)
 	for n in 180 * 60:
 		if run.phase == Run.Phase.CAMP:
@@ -19,6 +19,8 @@ func simulate(identifier: int, reaction: int, greed: bool, storm := false, rank 
 		if run.phase != Run.Phase.SAILING:
 			return [run.hp > 0, run.hp, run.gold, run.leg, n / 60.0]
 		if reaction > 0 and n % reaction == 0:
+			if defend and run.can_dodge():
+				run.dodge()
 			var nearest := 1280.0
 			var to := Vector2.ZERO
 			for e in run.foes:
@@ -51,8 +53,15 @@ func _initialize():
 			print("reac=",reaction,"/60s freight=",greed," victories=",wins,"/12 avg coins=",cash/12," HP=",life/12," s=",secs/12)
 			if reaction == 0:
 				check(wins == 0, "idle")
-			if reaction == 18:
+			if reaction == 18 and not greed:
 				check(wins == 12, "first trip without upgrades")
+	# The Admiral's hook now breaks a reckless two-cargo run. Check the same
+	# waves with the full controls available to an attentive player.
+	var defended := 0
+	for i in range(1,13):
+		defended += int(simulate(i,18,true,false,0,true)[0])
+	print("two cargos, active defense ",defended,"/12")
+	check(defended == 12,"two deliveries without upgrades using dodge")
 	for rank in [0,2,5]:
 		for greed in [false,true]:
 			var wins := 0

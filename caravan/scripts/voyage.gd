@@ -36,6 +36,12 @@ const HIGH := 192.0
 const HEIGHT_SPEED := 500.0
 const CRUISE := 377.0
 const INTERCEPT_CHARGE := 12
+const FOCUS_TIME := 0.10
+const DRAG_SLOP := 8.0
+const REPAIR_DELAY := 2.0
+const BOSS_SHOT := 20
+const MAGE_SHOT := 16
+const TRAINING_SHOT := 13
 var coast: Coast
 var wing: int
 var wing_timer := 0.0
@@ -56,6 +62,8 @@ var leg := 0
 var hp: int
 var max_hp: int
 var hull_time := 0.0
+var lost_hp := 0
+var loss_time := 0.0
 var time := 0.0
 var journey := 0.0
 var gold := 0
@@ -68,6 +76,11 @@ var volley := 0.0
 var reload := 0.264
 var trigger := false
 var aim := Vector2.ZERO
+var candidate: Dictionary = {}
+var tracking_offset := Vector2.ZERO
+var settling := 0.0
+var repair_delay := 0.0
+var reacquire := 0.0
 var lock: Dictionary = {}
 var foes: Array[Dictionary] = []
 var shots: Array[Dictionary] = []
@@ -161,6 +174,9 @@ func choose(mod: int) -> void:
 	installed.append(mod)
 	offers.clear()
 	leg += 1
+	loss_time = 0.0
+	hull_time = 0.0
+	reacquire = 0.0
 	phase = Phase.SAILING
 	_plan_leg()
 
@@ -239,7 +255,7 @@ func _support(dt: float):
 	wing_timer = maxf(0,wing_timer - dt)
 	if wing_timer > 0:
 		return
-	if wing == Coast.Ally.ENGINEER and hp < max_hp:
+	if wing == Coast.Ally.ENGINEER and hp < max_hp and repair_delay <= 0:
 		wing_timer = 10
 		var amount := mini(6,max_hp-hp)
 		hp += amount
@@ -257,23 +273,45 @@ func _support(dt: float):
 func muzzle() -> Vector2:
 	return ship() + Vector2(113, 12)
 
-# Only a real aim input can switch targets or send a signal to a route marker.
-# A held finger keeps the current lock, even while the ship dodges.
+# Taps fire immediately. After a drag, let the pointer settle on a new
+# target once. Nothing scans for further targets under a stationary finger.
 func steer(to: Vector2) -> void:
 	if phase != Phase.SAILING:
 		return
+	# Select at input time, before the enemy has travelled during the delay.
+	var tapped := not trigger
 	trigger = true
 	aim = to
-	lock = {}
-	# Near the muzzle, require a direct tap to avoid locking an attacker
-	# while the player is trying to intercept a projectile in front of it.
-	var reach := 118.0 if coast and coast.job <= Coast.Job.PASS else 106.0
-	var distance := clampf((to.x-427)*0.65,26,reach)
+	var previous := candidate
+	candidate = {}
+	var reach := 122.0 if coast and coast.job <= Coast.Job.PASS else 110.0
+	var distance := clampf((to.x-505)*0.56,30,reach)
 	for e in foes:
-		var candidate: float = to.distance_to(e.p) - e.r * 0.32
-		if e.hp > 0 and candidate < distance:
-			distance = candidate
-			lock = e
+		var offset: float = to.distance_to(e.p) - e.r * 0.32
+		if e.hp > 0 and offset < distance:
+			distance = offset
+			candidate = e
+	if not tapped and aimed() and is_same(candidate,lock) and to.distance_to(lock.p) <= lock.r:
+		candidate = {}
+		return
+	lock = {}
+	if tapped:
+		_acquire()
+		return
+	# Following a moving target also counts as steady aim in its own frame.
+	if not candidate.is_empty():
+		var offset: Vector2 = to - candidate.p
+		if is_same(previous,candidate) and offset.length() <= candidate.r and offset.distance_to(tracking_offset) < 11:
+			return
+		tracking_offset = offset
+	settling = FOCUS_TIME
+
+func _acquire():
+	var to := aim
+	settling = 0
+	if not candidate.is_empty() and candidate.hp > 0:
+		lock = candidate
+	candidate = {}
 	if coast:
 		for obj in coast.obstacles:
 			if obj.kind == Coast.Event.MINE or obj.marked or obj.p.x < Coast.MARK_LIMIT:
@@ -288,6 +326,8 @@ func steer(to: Vector2) -> void:
 			aim = orb.p + orb.v * (muzzle().distance_to(orb.p) / 1500.0)
 			lock = {}
 			break
+	if aimed():
+		reacquire = 0
 	if volley <= 0.0:
 		_fire()
 
@@ -305,6 +345,8 @@ func aimed() -> bool:
 	return not lock.is_empty() and lock.hp > 0
 
 func stop_shooting() -> void:
+	candidate = {}
+	settling = 0.0
 	trigger = false
 	lock = {}
 
@@ -407,8 +449,14 @@ func _move_enemy(e: Dictionary, dt: float) -> void:
 				angles = []
 			elif type == Foe.CORSAIR and e.hp * 2 < e.max:
 				angles = [-0.42,-0.21,0.0,0.21,0.42]
+			var damage := BOSS_SHOT if boss else MAGE_SHOT
+			if not boss and coast and coast.job <= Coast.Job.PASS:
+				damage = TRAINING_SHOT
+			# One burst can clip the hull more than once. Cap its total damage.
+			var salvo := {"hit":false}
 			for a in angles:
-				threats.append({"p":start, "v":dir.rotated(a) * (287 if boss else 224)})
+				threats.append({"p":start, "v":dir.rotated(a) * (287 if boss else 224),
+					"damage":damage, "salvo":salvo})
 			e.casts += 1
 			e.cd = (1.9 if e.hp > e.max * 0.5 else 1.48) if boss else 3.2
 			effect.emit("magic", start, 0)
@@ -416,19 +464,48 @@ func _move_enemy(e: Dictionary, dt: float) -> void:
 		if type == Foe.BEE and prev.x < 784:
 			speed *= 1.48
 		if type == Foe.RAM and coast and coast.job >= Coast.Job.SWARM:
-			speed *= 1.32
+			speed *= 1.20
 		e.p.x -= speed * delta
 	var wave := sin(e.t * (1.27 if boss else 2.25) + e.phase)
 	var anchor := clampf((prev.x - 345.0) / 540.0, 0, 1)
-	# Attackers commit to a line before impact. A last-second dodge can save a hull.
-	if not boss and prev.x < 618 and not e.has("line"):
-		e.line = ship().y
-	var heading: float = e.get("line",ship().y)
+	# Attackers keep their side of the hull on the final approach instead of
+	# all passing through the same point in front of the cannon.
+	var heading := ship().y
+	if not boss:
+		if e.has("line"):
+			heading = e.line
+		else:
+			heading += (1 if e.lane >= CRUISE else -1) * (e.r + 26)
+			heading = clampf(heading,164,554)
+			if prev.x < 618:
+				e.line = heading
+	if boss and hook.is_empty():
+		_change_course(e)
 	if boss and not hook.is_empty():
 		heading = hook.p.y
 		anchor = 0
+	elif boss and e.get("turn",0.0) > 0:
+		e.turn -= dt
+		heading = e.flank
+		anchor = 0
 	e.p.y = move_toward(prev.y,lerpf(heading,e.lane + wave * (133 if boss else 32),anchor),dt*404)
 	e.vel = (e.p - prev) / dt
+
+# Two visible manoeuvres, at two-thirds and one-third of the boss hull.
+# Finish a grapple first so the warning always remains on its original line.
+func _change_course(e: Dictionary):
+	var turns: int = e.get("turns",0)
+	if turns >= 2 or e.hp*3 > e.max*(2-turns):
+		return
+	e.turns = turns + 1
+	e.turn = 0.72
+	e.flank = HIGH if e.p.y > CRUISE else LOW
+	if is_same(lock,e) or is_same(candidate,e):
+		candidate = {}
+		settling = 0.0
+		lock = {}
+		reacquire = 2.0
+	effect.emit("turn",e.p,0)
 
 func _hit(e: Dictionary, damage: int, cannon: bool) -> void:
 	if e.hp <= 0:
@@ -453,9 +530,15 @@ func _impact(damage: int) -> void:
 		wing_timer = 16
 		effect.emit("shield",ship(),0)
 		return
-	hp = maxi(0, hp - damage)
-	hull_time = 0.24
-	effect.emit("hurt", ship(), damage)
+	var loss := mini(hp,damage)
+	if loss_time < 0.65:
+		lost_hp = 0
+	lost_hp += loss
+	loss_time = 1.0
+	hp -= loss
+	repair_delay = REPAIR_DELAY
+	hull_time = 0.32
+	effect.emit("hurt", ship(), loss)
 	if hp == 0:
 		release_controls()
 		phase = Phase.WRECK
@@ -549,6 +632,9 @@ func step(dt: float) -> void:
 	time += dt
 	journey += dt
 	hull_time = maxf(0, hull_time - dt)
+	loss_time = maxf(0,loss_time-dt)
+	repair_delay = maxf(0,repair_delay-dt)
+	reacquire = maxf(0,reacquire-dt)
 	volley -= dt
 	_fly(dt)
 	_hook_step(dt)
@@ -572,6 +658,10 @@ func step(dt: float) -> void:
 			escort = Foe.RAIDER if e.casts % 4 else Foe.BEE
 	if escort >= 0:
 		_spawn(escort, 935)
+	if settling > 0:
+		settling -= dt
+		if settling <= 0.00001:
+			_acquire()
 	if volley <= 0 and trigger and aimed():
 		_fire()
 	for i in range(shots.size()-1, -1, -1):
@@ -597,7 +687,9 @@ func step(dt: float) -> void:
 		orb.p += orb.v * dt
 		if orb.p.x < ship().x + 98:
 			if absf(orb.p.y - ship().y) < 87:
-				_impact(9)
+				if not orb.salvo.hit:
+					orb.salvo.hit = true
+					_impact(orb.damage)
 			threats.remove_at(i)
 			if phase == Phase.WRECK:
 				return

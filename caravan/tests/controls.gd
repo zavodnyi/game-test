@@ -160,9 +160,12 @@ func obstacles() -> bool:
 	check(not r.wing_timer,"restore shield")
 	r = Run.new([0,0,0],1,false,2,Coast.Ally.ENGINEER)
 	r._impact(20)
-	r._support(.05)
-	r._support(.05)
-	check(r.hp==86,"repair once")
+	for i in 90:
+		r.step(1./60)
+	check(r.hp==80 and r.repair_delay>0,"engineer waits after damage")
+	for i in 36:
+		r.step(1./60)
+	check(r.hp==86 and r.wing_timer>9,"repair once")
 	r.charge = 100
 	r.sun()
 	check(r.hp==94,"repair flare")
@@ -199,6 +202,9 @@ func cannon() -> bool:
 		r.step(1./60)
 	check(not r.aimed() and r.trigger and r.shots.is_empty(),"no automatic next target")
 	r.steer(r.foes.front().p)
+	check(not r.aimed() and r.shots.is_empty(),"drag needs brief focus")
+	for frame in 6:
+		r.step(1./60)
 	check(r.aimed() and r.shots.size()==1,"manual retarget resumes volley")
 	r.release_controls()
 	r.shots.clear()
@@ -225,6 +231,78 @@ func cannon() -> bool:
 	check(r.hp==84 and not r.dodge(),"missed mine hits once, no late dodge")
 	return true
 
+func incoming() -> bool:
+	# Ask the actual opponents to cast and place each volley at the hull.
+	for job in [0,1,2,3,4,5,-1]:
+		var r := Run.new([0,0,0],2,false,job,Coast.Ally.GUNNER)
+		var boss: bool = job in [5,-1]
+		var kind := Run.Foe.SORCERER
+		if boss:
+			kind = Run.Foe.CORSAIR if job==5 else Run.Foe.ADMIRAL
+		r._spawn(kind,930)
+		var e: Dictionary = r.foes.front()
+		e.cd = 0
+		e.hold = 1100
+		e.casts = int(boss)
+		r._move_enemy(e,1./60)
+		var damage := 20 if boss else 13 if job<2 else 16
+		check(r.threats.size()==(3 if boss else 2 if job==4 else 1),"volley "+str(job))
+		for ball in r.threats:
+			ball.p = r.ship()
+		r.step(1./60)
+		check(r.hp==100-damage and r.lost_hp==damage and r.loss_time>0,"single burst damage "+str(job))
+		r._impact(16)
+		check(r.hp==100-damage-16 and r.lost_hp==damage+16,"separate hits add up")
+		r.hp = 5
+		r.loss_time = 0
+		r._impact(damage)
+		check(r.lost_hp==5 and r.phase==Run.Phase.WRECK,"no overkill in HUD")
+	return true
+
+func tracking() -> bool:
+	var r := Run.new([0,0,0],2,false,0,Coast.Ally.ENGINEER)
+	r._spawn(Run.Foe.RAM,1000)
+	var e: Dictionary = r.foes[0]
+	r.steer(Vector2(640,350))
+	r.shots.clear()
+	r.volley=0
+	for frame in 40:
+		r.steer(Vector2(940,180+frame*10))
+		r.step(1./60)
+	check(not r.aimed() and r.shots.is_empty(),"sweeping never acquires targets")
+	r.stop_shooting()
+	for frame in 10:
+		r.step(1./60)
+	check(r.shots.is_empty() and not r.trigger,"lift cancels pending acquisition")
+	r.steer(Vector2(640,350))
+	r.shots.clear()
+	r.volley=0
+	for frame in 8:
+		r.steer(e.p)
+		r.step(1./60)
+	check(r.aimed() and r.shots.size()==1,"tracking an enemy works while dragging")
+	for kind in [Run.Foe.ADMIRAL,Run.Foe.CORSAIR]:
+		r = Run.new([0,0,0],2,false,5,Coast.Ally.ENGINEER)
+		r._spawn(kind,1090)
+		e = r.foes.front()
+		for turn in [1,2]:
+			r.stop_shooting()
+			r.steer(e.p)
+			check(r.aimed(),"boss can be targeted")
+			r._hit(e,ceili(e.max / 3.0),true)
+			r.step(1./60)
+			check(e.turns==turn and r.trigger and not r.aimed() and r.reacquire>0,"boss breaks aim")
+			r.shots.clear()
+			for i in 30:
+				r.step(1./60)
+			check(r.shots.is_empty(),"holding after manoeuvre cannot restart fire")
+		r.stop_shooting()
+		r.steer(e.p)
+		r._hit(e,4,true)
+		r.step(1./60)
+		check(r.aimed() and e.turns==2,"no repeated break after final turn")
+	return true
+
 func _initialize():
 	await process_frame
 	game = preload("res://main.tscn").instantiate()
@@ -232,7 +310,7 @@ func _initialize():
 	game.captain.sound = false
 	game.captain.music = false
 	root.add_child(game)
-	for id in ["migrate","controls","obstacles","cannon"]:
+	for id in ["migrate","controls","obstacles","cannon","incoming","tracking"]:
 		check(call(id)==true, id + " completed")
 	for suffix in ["",".bak",".run",".run.bak"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(slot+suffix))

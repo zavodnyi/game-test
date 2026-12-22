@@ -62,6 +62,8 @@ func _initialize():
 		var hook_seen := false
 		var mine_seen := false
 		var response_seen := false
+		var turn_seen := false
+		var damage_seen := false
 		for frame in 10000:
 			if game.page == game.Page.STOP:
 				await snap("stop%d"%job)
@@ -71,6 +73,12 @@ func _initialize():
 			game._process(1.0/60)
 			if frame in [247,737,1300]:
 				await snap("level%d-%d"%[job+1,frame])
+			if r.loss_time > 0.8 and not damage_seen:
+				damage_seen = true
+				await snap("hurt%d"%job)
+			if r.reacquire>0 and not turn_seen:
+				turn_seen = true
+				await snap("turn%d"%job)
 			if job == 0 and r.can_dodge() and not mine_seen:
 				mine_seen = true
 				await snap("mine")
