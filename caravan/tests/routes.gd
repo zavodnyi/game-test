@@ -5,7 +5,7 @@ const Pilot = preload("res://tests/pilot.gd")
 var failures := 0
 var count := 0
 
-func trial(job: int, support: int, seed_value: int, reaction: int, moving: bool, cargo: bool) -> Array:
+func trial(job: int, support: int, seed_value: int, reaction: int, objectives: bool, cargo: bool) -> Array:
 	var r := Run.new([0,0,0],seed_value,false,job,support)
 	for frame in 60*200:
 		if r.phase == Run.Phase.CAMP:
@@ -13,10 +13,12 @@ func trial(job: int, support: int, seed_value: int, reaction: int, moving: bool,
 		if r.phase != Run.Phase.SAILING:
 			return [r.phase==Run.Phase.DELIVERED, r.hp, r.stars(), r.gold, frame/60, r.coast.counter()]
 		if frame % reaction == 0:
-			if moving:
+			if objectives:
 				Pilot.direct(r)
 			else:
-				r.steer(Pilot.priority(r))
+				r.steer(Pilot.enemy(r))
+				if r.can_dodge():
+					r.dodge()
 				if Pilot.burst(r):
 					r.sun()
 		r.step(1.0/60)
@@ -26,7 +28,7 @@ func trial(job: int, support: int, seed_value: int, reaction: int, moving: bool,
 
 func _initialize():
 	for job in Coast.COUNT:
-		var no_helm := 0
+		var enemy_only := 0
 		var perfect := 0
 		var wins := 0
 		var seconds := 0
@@ -45,11 +47,11 @@ func _initialize():
 			best.append(wing_best)
 		for i in range(1,5):
 			var fixed := trial(job,Coast.Ally.SHIELD,i,22,false,false)
-			no_helm += int(fixed[0])
+			enemy_only += int(fixed[0])
 			count += 1
 		print("mission ",job+1," wins ",wins,"/24 perfect ",perfect," by wing ",best,
-			" no helm ",no_helm,"/4 seconds ",seconds/24," gold ",income/24)
-		if perfect == 0 or wins < 16 or (job in [1,2,4] and no_helm):
+			" enemies only ",enemy_only,"/4 seconds ",seconds/24," gold ",income/24)
+		if best.min() == 0 or wins < 16 or (job in [1,2,4] and enemy_only):
 			failures += 1
 	print(count," runs, ",failures," failures")
 	quit(1 if failures else 0)

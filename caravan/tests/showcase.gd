@@ -23,7 +23,7 @@ func fly():
 		game._action("pick0")
 	if game.page == game.Page.SAIL:
 		if sim_tick%20 == 0:
-			Pilot.direct(game.trip)
+			Pilot.direct(game.trip,0.72)
 		sim_tick += 1
 	game._process(1.0/60)
 
@@ -42,21 +42,14 @@ func _process(_dt):
 	if not game: return false
 	frame += 1
 	match frame:
-		48:
-			game._action("chart")
-			game.selected = 1
-		103: game._action("escort")
-		158: game._action("wing1")
-		189: cut(1,4.0)
-		397: cut(2,7.4)
-		600: cut(3,8.4)
-		774: cut(4,3.8)
-		1002: cut(5,64.7)
-		1176: cut(5,81.0)
-		1410:
+		1: cut(0,44.0)
+		156: cut(1,1.3)
+		308: cut(2,10.6)
+		469: cut(3,8.0)
+		619: cut(5,62.2)
+		795: cut(5,84.2)
+		967:
 			print("Final star mask ",game.trip.stars())
-			game._action("chart")
-		1470:
 			for suffix in ["",".bak"]:
 				DirAccess.remove_absolute(ProjectSettings.globalize_path(slot+suffix))
 			game.queue_free()

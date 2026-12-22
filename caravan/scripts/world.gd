@@ -122,7 +122,7 @@ func _convoy(t: float):
 	_hover(ship,249,false,t)
 	unit(-1, ship - Vector2(kick,0), 249, sin(1.8*t)*0.036-kick*0.007+run.tilt*.14,
 		Color(1,.51,.42) if run.hull_time > 0.1 else Color.WHITE)
-	if run.trigger:
+	if run.aimed():
 		var dest := run.target()
 		var dir := run.muzzle().direction_to(dest)
 		for i in range(1,8):
@@ -154,7 +154,7 @@ func _enemy(e: Dictionary):
 	if e.kind == Run.Foe.BEE and p.x < 812:
 		text("!",p.x,p.y-57,31,RED,6)
 
-func _passage(p: Vector2, height: float):
+func _passage(p: Vector2, height: float, marked: bool):
 	# A constant central opening is shared with the two hull collision checks.
 	var top := p.y-height
 	var bottom := p.y+height
@@ -162,11 +162,17 @@ func _passage(p: Vector2, height: float):
 	var lower := bounds().end.y+35
 	draw_texture_rect_region(ROCKS,Rect2(p.x-112,upper,224,top-upper+9),GEAR_RECTS[1])
 	draw_texture_rect_region(ROCKS,Rect2(p.x-115,bottom-10,230,lower-bottom+10),GEAR_RECTS[0])
-	draw_circle(p,50,Color("17344272"))
-	draw_arc(p,47,0,TAU,32,MINT,3,true)
-	for j in 2:
-		var a := p + Vector2(16-j*21,0)
-		draw_polyline(PackedVector2Array([a+Vector2(-13,-16),a+Vector2(3,0),a+Vector2(-13,16)]),PAPER,6,true)
+	var tint := MINT if marked or p.x >= Coast.MARK_LIMIT else RED
+	draw_circle(p,50,Color("10334bd1"))
+	draw_arc(p,47,0,TAU,32,tint,5,true)
+	if marked:
+		var check := PackedVector2Array([p+Vector2(-21,-1),p+Vector2(-5,15),p+Vector2(22,-16)])
+		draw_polyline(check,MINT,8,true)
+	else:
+		jewel(p,12,tint)
+		for j in 4:
+			var dir := Vector2.from_angle(j*PI/2)
+			draw_line(p+dir*27,p+dir*54,tint,5,true)
 
 func _obstacles(t: float):
 	for obj in run.coast.obstacles:
@@ -174,12 +180,12 @@ func _obstacles(t: float):
 		var pulse := sin(4.4*t)
 		match obj.kind:
 			Coast.Event.GATE:
-				_passage(p, Coast.GATE_ROOM+22)
+				_passage(p, Coast.GATE_ROOM+22,obj.marked)
 			Coast.Event.MINE:
 				draw_circle(p,64+4*pulse,Color("fb303a42"))
 				draw_arc(p,54+3*pulse,0,TAU,44,Color("ff5845d6"),3,true)
 				crew(4,p,101,sin(2.2*t)*.15)
-				if p.x < 670:
+				if obj.has("evaded") and not obj.evaded:
 					text("!",p.x,p.y-77,29,PAPER,5,SANS,RED)
 			_:
 				var water: bool = obj.kind == Coast.Event.FLASK
@@ -217,6 +223,16 @@ func _effects():
 		var flash := pow(1.0-u, 2)
 		var tone := RED if f.type == "hurt" else MINT if f.type == "sun" else GOLD
 		if f.type == "warning":
+			continue
+		if f.type == "signal_ray":
+			if u < .38:
+				draw_line(run.muzzle(),p,Color(MINT,.9-2*u),7-12*u,true)
+				draw_arc(p,39+u*100,0,TAU,32,Color(PAPER,1-2*u),5,true)
+			continue
+		if f.type == "parry":
+			if f.value:
+				text("+%d%%"%f.value,p.x,p.y-40-48*u,24,Color(MINT,1-u*u),5)
+			draw_arc(p,26+u*62,0,TAU,36,Color(MINT,flash),6,true)
 			continue
 		if f.type in ["pickup","gate","shield","heal","dodge","miss","barrier"]:
 			var words := {"pickup":"+1", "gate":"Чисто!", "shield":"Щит", "heal":"+%d"%f.value,
@@ -258,11 +274,16 @@ func _draw():
 	_grapple()
 	if run.trigger:
 		var dest := run.target()
-		var r := 35.0 if run.lock.is_empty() or run.lock.hp <= 0 else float(run.lock.r)+9
+		var focused := run.aimed()
+		var r := float(run.lock.r)+11 if focused else 35.0
+		var tint := GOLD if focused else PAPER
 		for i in 4:
 			var a := PI*i*.5 + 0.45
 			draw_arc(dest,r,a,a+.68,12,DARK,6,true)
-			draw_arc(dest,r,a,a+.68,12,PAPER,3,true)
+			draw_arc(dest,r,a,a+.68,12,tint,4,true)
+			if focused:
+				var dir := Vector2.from_angle(a+.34)
+				draw_line(dest+dir*(r-5),dest+dir*(r+10),tint,5,true)
 		draw_circle(dest,3,Color("fff7a2"))
 	for ball in run.threats:
 		draw_line(ball.p,ball.p-ball.v*0.15, Color("b82bf991"),16)
@@ -275,6 +296,10 @@ func _draw():
 			draw_line(ball.p,ball.p-ball.v*.056,Color("1bbcbaae"),12)
 			draw_circle(ball.p,9,MINT)
 			draw_circle(ball.p,5,PAPER)
+			continue
+		if not ball.get("focused",true):
+			draw_line(ball.p,ball.p-ball.v*.032,Color("fff1bcbf"),7)
+			draw_circle(ball.p,7,PAPER)
 			continue
 		draw_line(ball.p,ball.p-ball.v*0.043,Color("ff7a0bcb"),14)
 		draw_line(ball.p,ball.p-ball.v*0.038,Color("fff8a1"),6)

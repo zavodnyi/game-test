@@ -33,15 +33,21 @@ const MODS := [
 ]
 const LOW := 536.0
 const HIGH := 192.0
-const HEIGHT_SPEED := 410.0
+const HEIGHT_SPEED := 500.0
+const CRUISE := 377.0
+const INTERCEPT_CHARGE := 12
 var coast: Coast
 var wing: int
 var wing_timer := 0.0
-var altitude := 377.0
-var requested := 377.0
+var altitude := CRUISE
+var course := CRUISE
+# A response is tied to one specific mine or hook, never a global invulnerability.
+var danger: Dictionary = {}
+var dodge_y := CRUISE
+var window := 0.0
+var remaining := 0.0
 var tilt := 0.0
-var tow_y := 377.0
-var piloting := false
+var tow_y := CRUISE
 var hook: Dictionary = {}
 var rng := RandomNumberGenerator.new()
 var storm := false
@@ -73,14 +79,14 @@ var next := 0
 var last_lane := -1
 
 func _init(levels: Array = [0, 0, 0], route_seed: int = 0, challenge := false, job := -1, support := Coast.Ally.SHIELD):
-	if job >= 0 and job < Coast.COUNT:
-		coast = Coast.new(job)
-	wing = support if coast else -1
-	storm = challenge and not coast
 	if route_seed:
 		rng.seed = route_seed
 	else:
 		rng.randomize()
+	if job >= 0 and job < Coast.COUNT:
+		coast = Coast.new(job,rng.seed)
+	wing = support if coast else -1
+	storm = challenge and not coast
 	max_hp = 100 + levels[0] * 12
 	hp = max_hp
 	power = 12 + levels[1]
@@ -109,7 +115,7 @@ func _plan_leg() -> void:
 	var at := 0.1
 	var formations: Array = WAVES[leg].duplicate()
 	if coast:
-		coast.start_leg()
+		coast.start_leg(leg)
 		formations = Coast.SQUADS[coast.job][leg].duplicate()
 	# Keep the introductory encounter and the boss in place.
 	for i in range(1, formations.size() - 2, 2):
@@ -128,16 +134,19 @@ func _plan_leg() -> void:
 				at += rng.randf_range(0.52, 0.85)
 		at += rng.randf_range(1.52, 2.35) * (0.62 if storm else 1.0)
 	for index in cargo:
-		for j in 3:
-			schedule.append({"at": 4.0 + index * 6 + j * 0.8, "type": [4, 3, 1][j]})
+		var raid := [4,3,1]
+		if coast and coast.job >= Coast.Job.WATER:
+			raid.append(3)
+		for j in raid.size():
+			schedule.append({"at": 4.0 + index * 6 + j * 0.8, "type":raid[j]})
 	schedule.sort_custom(func(a, b): return a.at < b.at)
 
 func progress() -> float:
 	if phase == Phase.CAMP or phase == Phase.DELIVERED:
 		return 1.0
 	var fraction := clampf((next - foes.size()) / float(schedule.size()), 0.0, 0.99)
-	if coast and not coast.settled(leg):
-		var last: float = Coast.EVENTS[coast.job][leg].back()[0]
+	if coast and not coast.settled():
+		var last: float = coast.plan.back()[0]
 		fraction = minf(fraction, time / (last + 5.7))
 	return fraction
 
@@ -158,6 +167,7 @@ func choose(mod: int) -> void:
 func _finish_leg() -> void:
 	release_controls()
 	shots.clear()
+	course = CRUISE
 	gold += 20
 	if leg == legs()-1:
 		if coast and not coast.success():
@@ -176,22 +186,35 @@ func _finish_leg() -> void:
 func ship() -> Vector2:
 	return Vector2(268.0 + 8.0 * sin(journey * 0.79), altitude + 6.0 * sin(journey * 1.8))
 
-func lift(y: float):
-	if phase == Phase.SAILING:
-		piloting = true
-		requested = clampf(y, HIGH, LOW)
-
-func hold_height():
-	piloting = false
-	requested = altitude
-
 func release_controls():
-	hold_height()
 	stop_shooting()
+
+func _alert(hazard: Dictionary, seconds: float):
+	danger = hazard
+	danger.evaded = false
+	window = seconds
+	remaining = seconds
+	effect.emit("warning",hazard.p,0)
+
+func can_dodge() -> bool:
+	return phase == Phase.SAILING and not danger.is_empty() and not danger.evaded
+
+func dodge() -> bool:
+	if not can_dodge():
+		return false
+	danger.evaded = true
+	dodge_y = HIGH if danger.p.y >= (HIGH+LOW)*0.5 else LOW
+	effect.emit("dodge",ship(),0)
+	return true
 
 func _fly(dt: float):
 	var before := altitude
-	altitude = move_toward(altitude, requested, HEIGHT_SPEED * dt)
+	var requested := course
+	if not danger.is_empty():
+		remaining = maxf(0,remaining-dt)
+		if danger.evaded:
+			requested = dodge_y
+	altitude = move_toward(altitude, requested, (850 if not danger.is_empty() else HEIGHT_SPEED) * dt)
 	tilt = lerpf(tilt,(altitude-before)/(HEIGHT_SPEED*dt),minf(1,dt*10))
 	tow_y = lerpf(tow_y,altitude,minf(dt*4.3,1.0))
 
@@ -231,40 +254,62 @@ func _support(dt: float):
 		effect.emit("fire",origin,0)
 		wing_timer = 1.48
 
-func _assist():
-	# Aim assistance only fires while holding the helm. Manual aim is faster.
-	var e := _nearest()
-	if not e.is_empty():
-		lock = e
-		_fire()
-		volley = reload * 1.52
-		lock = {}
-
 func muzzle() -> Vector2:
 	return ship() + Vector2(113, 12)
 
+# Only a real aim input can switch targets or send a signal to a route marker.
+# A held finger keeps the current lock, even while the ship dodges.
 func steer(to: Vector2) -> void:
 	if phase != Phase.SAILING:
 		return
 	trigger = true
 	aim = to
 	lock = {}
-	var distance := 112.0
+	# Near the muzzle, require a direct tap to avoid locking an attacker
+	# while the player is trying to intercept a projectile in front of it.
+	var reach := 118.0 if coast and coast.job <= Coast.Job.PASS else 106.0
+	var distance := clampf((to.x-427)*0.65,26,reach)
 	for e in foes:
-		var candidate: float = to.distance_to(e.p) - e.r * 0.45
-		if candidate < distance:
+		var candidate: float = to.distance_to(e.p) - e.r * 0.32
+		if e.hp > 0 and candidate < distance:
 			distance = candidate
 			lock = e
-	# Short taps may arrive and end before the next simulation tick.
+	if coast:
+		for obj in coast.obstacles:
+			if obj.kind == Coast.Event.MINE or obj.marked or obj.p.x < Coast.MARK_LIMIT:
+				continue
+			var offset := to.distance_to(obj.p)
+			if offset <= Coast.MARK_RADIUS and (lock.is_empty() or offset <= to.distance_to(lock.p)):
+				_mark(obj)
+				break
+	# A well-placed tap can intercept an orb even in front of a marked enemy.
+	for orb in threats:
+		if to.distance_to(orb.p) <= 52 and (lock.is_empty() or to.distance_to(orb.p) < to.distance_to(lock.p)):
+			aim = orb.p + orb.v * (muzzle().distance_to(orb.p) / 1500.0)
+			lock = {}
+			break
 	if volley <= 0.0:
 		_fire()
+
+func _mark(obj: Dictionary):
+	obj.marked = true
+	effect.emit("signal_ray",obj.p,0)
+	if obj.kind == Coast.Event.GATE:
+		course = obj.p.y
+	else:
+		coast.found += 1
+		charge = mini(SUN_MAX,charge+12)
+		effect.emit("pickup",obj.p,0)
+
+func aimed() -> bool:
+	return not lock.is_empty() and lock.hp > 0
 
 func stop_shooting() -> void:
 	trigger = false
 	lock = {}
 
 func target() -> Vector2:
-	if not lock.is_empty() and lock.hp > 0:
+	if aimed():
 		return lock.p
 	return aim
 
@@ -272,15 +317,17 @@ func _fire() -> void:
 	volley = reload
 	var src := muzzle()
 	var dest := target()
-	if not lock.is_empty() and lock.hp > 0:
+	if aimed():
 		dest += lock.vel * (dest.distance_to(src) / 1290.0)
 	var dir := (dest - src).normalized()
 	if dir.is_zero_approx():
 		dir = Vector2.RIGHT
-	shots.append({"p":src, "v":dir * 1290, "power":power})
+	# Blind fire can intercept magic, but lacks the punch of a tracked volley.
+	var damage := power if aimed() else roundi(power * 0.5)
+	shots.append({"p":src, "v":dir * 1290, "power":damage, "focused":aimed()})
 	if Mod.SPREAD in installed:
 		for angle in [-0.16, 0.16]:
-			shots.append({"p":src, "v":dir.rotated(angle) * 1240, "power":ceili(power * 0.5)})
+			shots.append({"p":src, "v":dir.rotated(angle) * 1240, "power":ceili(damage * 0.5)})
 	effect.emit("fire", src, 0)
 
 func sun() -> void:
@@ -319,9 +366,16 @@ func _spawn(type: int, x := 1355.0) -> void:
 	var life: int = HP[type] + (leg * 5 if type == Foe.RAM else 0)
 	if storm:
 		life = ceili(life * 1.26)
+	elif coast and coast.job >= Coast.Job.SWARM and type == Foe.RAM:
+		life += 14
 	foes.append({"kind":type, "p":Vector2(x,y), "r":RADIUS[type], "lane":y,
 		"vel":Vector2.ZERO, "hp":life, "max":life, "t":0.0, "phase":rng.randf_range(0, TAU),
 		"cold":0.0, "hit":0.0, "cd":1.1, "casts":0, "hold":rng.randf_range(810,1020)})
+	if coast and type == Foe.SORCERER:
+		var caster: Dictionary = foes.back()
+		# Teach interceptions before introducing the split shot near the fort.
+		caster.hold = 1180 if coast.job == Coast.Job.DEPARTURE else 1090
+		caster.cd = 0.32 if coast.job == Coast.Job.DEPARTURE else 0.65
 
 func _move_enemy(e: Dictionary, dt: float) -> void:
 	var type: int = e.kind
@@ -332,24 +386,27 @@ func _move_enemy(e: Dictionary, dt: float) -> void:
 	var delta := dt * (0.50 if e.cold > 0 else 1.0)
 	e.t += delta
 	var speed: float = SPEED[type] * (1.0 + 0.09 * leg + (0.18 if storm else 0.0))
+	if coast and coast.job >= Coast.Job.WATER:
+		speed *= 1.12 if coast.job < Coast.Job.LIGHT else 1.22
 	var waypoint: float = 1020 if boss else e.hold
 	if (boss or (type == Foe.SORCERER and e.casts < 2)) and prev.x < waypoint:
 		e.cd -= delta
 		# Ice slows the captain's casting clock, but the hook has its own travel
 		# time. It must not be rearmed twice within the same cast.
-		if type == Foe.CORSAIR and hook.is_empty() and e.casts % 2 == 0 and e.cd < 1.05 and e.get("last_hook",-1) != e.casts:
+		if boss and hook.is_empty() and e.casts % 4 == 0 and e.cd < 1.05 and e.get("last_hook",-1) != e.casts:
 			e.last_hook = e.casts
 			hook = {"p":Vector2(prev.x-98,ship().y),"windup":1.05,"boss":e}
-			effect.emit("warning",prev,0)
+			_alert(hook,hook.windup + (hook.p.x - ship().x - 38)/790.0)
 		if e.cd <= 0:
 			var start: Vector2 = prev - Vector2(e.r * 0.72, 0)
 			var dir := start.direction_to(ship())
 			var angles := [-0.18, 0.0, 0.18] if boss else [0.0]
-			if type == Foe.CORSAIR:
-				if e.casts % 2 == 0:
-					angles = []
-				elif e.hp * 2 < e.max:
-					angles = [-0.42,-0.21,0.0,0.21,0.42]
+			if type == Foe.SORCERER and coast and coast.job >= Coast.Job.LIGHT and e.casts == 0:
+				angles = [-0.085,0.085]
+			if boss and e.casts % 4 == 0:
+				angles = []
+			elif type == Foe.CORSAIR and e.hp * 2 < e.max:
+				angles = [-0.42,-0.21,0.0,0.21,0.42]
 			for a in angles:
 				threats.append({"p":start, "v":dir.rotated(a) * (287 if boss else 224)})
 			e.casts += 1
@@ -358,6 +415,8 @@ func _move_enemy(e: Dictionary, dt: float) -> void:
 	else:
 		if type == Foe.BEE and prev.x < 784:
 			speed *= 1.48
+		if type == Foe.RAM and coast and coast.job >= Coast.Job.SWARM:
+			speed *= 1.32
 		e.p.x -= speed * delta
 	var wave := sin(e.t * (1.27 if boss else 2.25) + e.phase)
 	var anchor := clampf((prev.x - 345.0) / 540.0, 0, 1)
@@ -365,7 +424,7 @@ func _move_enemy(e: Dictionary, dt: float) -> void:
 	if not boss and prev.x < 618 and not e.has("line"):
 		e.line = ship().y
 	var heading: float = e.get("line",ship().y)
-	if type == Foe.CORSAIR and not hook.is_empty():
+	if boss and not hook.is_empty():
 		heading = hook.p.y
 		anchor = 0
 	e.p.y = move_toward(prev.y,lerpf(heading,e.lane + wave * (133 if boss else 32),anchor),dt*404)
@@ -382,7 +441,7 @@ func _hit(e: Dictionary, damage: int, cannon: bool) -> void:
 		gold += COINS[e.kind]
 		defeated += 1
 		if cannon:
-			charge = mini(SUN_MAX, charge + 9)
+			charge = mini(SUN_MAX, charge + 6)
 		effect.emit("kill", e.p, COINS[e.kind])
 	else:
 		effect.emit("hit", e.p, damage)
@@ -405,16 +464,20 @@ func _strike(s: Dictionary) -> bool:
 	for orb in threats:
 		if s.p.distance_squared_to(orb.p) < 33 * 33:
 			threats.erase(orb)
-			if coast:
-				coast.intercepted += 1
-			charge = mini(SUN_MAX, charge + 5)
-			effect.emit("hit", s.p, 0)
+			if not s.has("ally"):
+				if coast:
+					coast.intercepted += 1
+				var added := mini(INTERCEPT_CHARGE,SUN_MAX-charge)
+				charge += added
+				effect.emit("parry", s.p, added)
+			else:
+				effect.emit("hit", s.p, 0)
 			return true
 	for e in foes:
 		if e.hp <= 0 or s.p.distance_to(e.p) > e.r + 10:
 			continue
-		_hit(e, s.power, true)
-		if Mod.BURST in installed:
+		_hit(e, s.power, not s.has("ally"))
+		if not s.has("ally") and Mod.BURST in installed:
 			effect.emit("blast", e.p, 0)
 			for other in foes:
 				if other != e and other.p.distance_to(e.p) < 162.0:
@@ -427,51 +490,56 @@ func _hook_step(dt: float):
 		return
 	var boss: Dictionary = hook.boss
 	if boss.hp <= 0:
-		hook.clear()
+		danger = {}
+		hook = {}
 		return
 	if hook.windup > 0:
 		hook.windup -= dt
 		return
 	hook.p.x -= dt * 790
 	if hook.p.x < ship().x + 38:
-		if absf(hook.p.y - ship().y) < 85:
-			coast.hooked += 1
+		if not hook.get("evaded",false):
+			if coast:
+				coast.hooked += 1
 			_impact(23)
-		hook.clear()
+		danger = {}
+		hook = {}
 
 func _crossings(dt: float):
-	coast.scroll(leg,time,dt)
+	coast.scroll(time,dt)
 	var lead := ship()
 	for i in range(coast.obstacles.size()-1,-1,-1):
 		var obj := coast.obstacles[i]
 		var p: Vector2 = obj.p
-		var distance := absf(lead.y - p.y)
 		match obj.kind:
 			Coast.Event.GATE:
 				if p.x <= lead.x and not obj.leading:
 					obj.leading = true
-					obj.safe = distance <= Coast.GATE_ROOM
+					obj.safe = obj.marked and absf(lead.y - p.y) <= Coast.GATE_ROOM
 				if p.x > escort().x:
 					continue
+				course = CRUISE
 				if obj.safe and absf(escort().y-p.y) <= Coast.GATE_ROOM:
 					coast.passed += 1
 					effect.emit("gate",lead,0)
 				else:
 					_impact(16)
 			Coast.Event.MINE:
-				if p.x > lead.x + 30:
+				var until := (p.x-lead.x-30) / Coast.FLIGHT_SPEED
+				if not obj.has("evaded"):
+					obj.p.y = lead.y
+					if until <= (1.85 if coast.job < 2 else 1.35):
+						_alert(obj,until)
+				if until > 0:
 					continue
-				if distance < Coast.MINE_RADIUS:
-					effect.emit("blast",p,0)
+				danger = {}
+				if not obj.evaded:
+					effect.emit("blast",obj.p,0)
 					_impact(16)
 			_:
-				if p.distance_to(lead) < Coast.CATCH_RADIUS:
-					coast.found += 1
-					charge = mini(SUN_MAX,charge+12)
-					effect.emit("pickup",p,0)
-				elif p.x > lead.x - Coast.CATCH_RADIUS:
-					continue
-				else:
+				if not obj.marked:
+					if p.x >= Coast.MARK_LIMIT:
+						continue
 					effect.emit("miss",p,0)
 		coast.obstacles.remove_at(i)
 
@@ -483,9 +551,11 @@ func step(dt: float) -> void:
 	hull_time = maxf(0, hull_time - dt)
 	volley -= dt
 	_fly(dt)
+	_hook_step(dt)
+	if phase == Phase.WRECK:
+		return
 	if coast:
 		_crossings(dt)
-		_hook_step(dt)
 		if phase == Phase.WRECK:
 			return
 		_support(dt)
@@ -502,11 +572,8 @@ func step(dt: float) -> void:
 			escort = Foe.RAIDER if e.casts % 4 else Foe.BEE
 	if escort >= 0:
 		_spawn(escort, 935)
-	if volley <= 0:
-		if trigger:
-			_fire()
-		elif piloting:
-			_assist()
+	if volley <= 0 and trigger and aimed():
+		_fire()
 	for i in range(shots.size()-1, -1, -1):
 		var s := shots[i]
 		s.p += s.v * dt
@@ -535,6 +602,8 @@ func step(dt: float) -> void:
 			if phase == Phase.WRECK:
 				return
 	if next == schedule.size() and foes.is_empty() and threats.is_empty():
-		hook.clear()
-		if not coast or coast.settled(leg):
+		if not hook.is_empty():
+			danger = {}
+			hook = {}
+		if not coast or coast.settled():
 			_finish_leg()

@@ -60,6 +60,8 @@ func _initialize():
 		game._begin(1,job)
 		var r = game.trip
 		var hook_seen := false
+		var mine_seen := false
+		var response_seen := false
 		for frame in 10000:
 			if game.page == game.Page.STOP:
 				await snap("stop%d"%job)
@@ -69,9 +71,17 @@ func _initialize():
 			game._process(1.0/60)
 			if frame in [247,737,1300]:
 				await snap("level%d-%d"%[job+1,frame])
+			if job == 0 and r.can_dodge() and not mine_seen:
+				mine_seen = true
+				await snap("mine")
 			if job == 5 and not r.hook.is_empty() and not hook_seen:
 				hook_seen = true
 				await snap("grapple")
+			if job == 5 and not r.hook.is_empty() and r.hook.evaded and not response_seen:
+				response_seen = true
+				await snap("sidestep")
+		if (job==0 and not mine_seen) or (job==5 and not response_seen):
+			issues += 1
 		if game.page != game.Page.TALLY or r.stars()!=7:
 			issues += 1
 			printerr("Mission ",job," stars ",r.stars()," HP ",r.hp)

@@ -7,7 +7,7 @@ const LIGHT_BLUE := Color("ace0dd")
 const LAMP := Color("ffdfa0")
 const LIGHT_INK := Color("314363")
 const SUN_BUTTON := Vector2(1168,587)
-const HELM_END := 398.0
+const DODGE_ZONE := Rect2(31,548,280,136)
 const STOPS := [Vector2(165,399), Vector2(342,251), Vector2(537,403),
 		Vector2(727,200), Vector2(910,393), Vector2(1100,223)]
 enum Page { HOME, HELP, SAIL, STOP, PAUSE, TALLY, YARD, CONFIRM, CHART, ESCORT }
@@ -267,10 +267,10 @@ func _help():
 	frame(Rect2(194,64,892,594))
 	text("Как играть",640,132,52,GOLD,0,SERIF)
 	var guides := [
-		[3,"Слева веди пальцем вверх и вниз.","Держи палец на экране для автоогня."],
-		[1,"Справа удерживай цель для быстрой стрельбы.","Ядрами можно сбивать фиолетовые заряды."],
-		[7,"Вспышка бьёт по всем и гасит заряды.","Нажми на солнце, когда оно загорится."],
-		[5,"На привале выбери улучшение или груз.","Груз привлекает пиратов и окупится на финише."]]
+		[1,"Удерживай врага и веди палец к следующему.","Золотой прицел — очередь. Белый — одиночный выстрел."],
+		[7,"Сбивай фиолетовые заряды ядрами.","Зарядил солнце? Коснись его для вспышки."],
+		[3,"Мина или крюк? Жми «Уворот» слева внизу.","Успей до конца шкалы. Стрельбу можно продолжать."],
+		[5,"Наводи прицел на кольца, фляги и огни.","Через отмеченные ворота караван пройдёт сам."]]
 	for i in guides.size():
 		var y := 202+i*93
 		icon(guides[i][0],Vector2(284,y+9),68)
@@ -278,35 +278,29 @@ func _help():
 		text(guides[i][2],689,y+25,22,LIGHT_BLUE)
 	button("home","Понятно",640,594,286,65,SAIL)
 
-func _helm():
-	var y := trip.altitude
-	var down := trip.piloting
-	var x := 23
-	# Keep the guide along the edge so a thumb can steer anywhere in the left third.
-	box(Rect2(x-11,Run.HIGH-13,22,Run.LOW-Run.HIGH+26),Color("10213bb0"),11,Color("ffdc8299"),2)
-	for i in 5:
-		var at := Vector2(x,lerpf(Run.HIGH,Run.LOW,i/4.0))
-		jewel(at,4,PAPER)
-	var pos := Vector2(x,y)
-	if down:
-		var dest := Vector2(x,trip.requested)
-		draw_line(pos,dest,MINT,5)
-		draw_circle(dest,9,MINT)
-	for d in [-1,1]:
-		var a := Vector2(x,Run.HIGH-29 if d < 0 else Run.LOW+29)
-		var points := PackedVector2Array([a+Vector2(-10,0),a+Vector2(0,10*d),a+Vector2(10,0)])
-		draw_polyline(points,DARK,8,true)
-		draw_polyline(points,PAPER,4,true)
-	draw_circle(pos,19,BASE)
-	gear(4,pos,37,trip.tilt*1.6)
+func _response():
+	if not trip.danger.is_empty():
+		var rect := DODGE_ZONE.grow(-9)
+		var ready := trip.can_dodge()
+		var tone := GOLD if ready else MINT
+		var centre := rect.get_center()
+		var danger_name := "МИНА" if trip.hook.is_empty() else "КРЮК"
+		var fraction := clampf(trip.remaining / trip.window,0,1)
+		frame(rect,Color("ae3226") if ready else TEAL,24,tone)
+		text(danger_name if ready else "МАНЁВР",centre.x,centre.y-34,18,tone,2)
+		text("УВОРОТ" if ready else "УСПЕЛИ!",centre.x,centre.y-1,33,PAPER,4)
+		for d in [-1,1]:
+			var x: float = centre.x+d*(92+5*sin(timer*17))
+			var v := Vector2(x,centre.y)
+			draw_polyline(PackedVector2Array([v+Vector2(d*10,-12),v,v+Vector2(d*10,12)]),tone,5,true)
+		meter(Rect2(rect.position.x+22,centre.y+25,rect.size.x-44,18),fraction if ready else 1.0,tone)
+		return
 	if trip.coast:
 		box(Rect2(53,615,248,61),Color("132437eb"),27,GOLD,2)
 		crew(trip.wing,Vector2(92,642),65)
 		text(Coast.CREW[trip.wing],201,635,19)
 		var cycle: float = [1.48,16,10][trip.wing]
 		meter(Rect2(136,651,129,15),1.0-trip.wing_timer/cycle,MINT)
-	else:
-		text("Высота",102,634,22,PAPER,5)
 
 func _hud():
 	box(Rect2(49,31,255,52),BASE,25,GOLD,2)
@@ -324,7 +318,7 @@ func _hud():
 			box(Rect2(x,68,(span-14)*f,7),GOLD,4)
 	_wallet(1044,55,trip.gold)
 	circle_button("pause", Vector2(1197,56),"pause")
-	_helm()
+	_response()
 	var ready := trip.charge == Run.SUN_MAX
 	zone("sun",Rect2(SUN_BUTTON - Vector2(69,69),Vector2(138,138)))
 	draw_circle(SUN_BUTTON,64,DARK)
@@ -344,15 +338,20 @@ func _hud():
 		var done: bool = trip.coast.mastered() if trip.coast.job in [0,3,5] else trip.coast.success()
 		box(Rect2(497,98,286,43),Color("152440e8"),21)
 		text(trip.coast.counter(),640,119,21,MINT if done else GOLD,2)
-	if trip.leg == 0 and trip.time < 5:
-		var hint := "Слева меняй высоту, справа целься"
+	if trip.can_dodge():
+		if trip.coast and trip.coast.job < 2:
+			_hint("Жми «Уворот» слева, пока горит шкала")
+	elif trip.leg == 0 and trip.time < 5:
+		var hint := "Удерживай врага и переводи прицел на следующего"
 		if trip.coast:
-			hint = ["Слева веди вверх-вниз для манёвра и автоогня","Веди оба корабля через зелёные кольца",
-				"Подлетай к флягам и обходи мины","Прибереги вспышку для роя ос",
-				"Лови фонари и проходи через кольца","Уходи от мин. У крепости жди крюк!"][trip.coast.job]
+			hint = ["Удерживай врага и переводи прицел на следующего","Наводи прицел на зелёные кольца ворот",
+				"Наведи прицел на флягу, чтобы забрать её","Прибереги вспышку для роя ос",
+				"Отмечай прицелом огни и кольца ворот","Отмечай ворота. У крепости жди крюк!"][trip.coast.job]
 		_hint(hint)
 	elif trip.leg == 0 and trip.time < 10 and (not trip.coast or trip.coast.job==0):
-		_hint("Держи палец на враге для быстрого огня")
+		_hint("Сбивай фиолетовые заряды, чтобы зарядить солнце")
+	elif trip.trigger and not trip.aimed() and trip.foes.size() and trip.leg==0 and trip.time<20:
+		_hint("Переведи прицел на врага для новой очереди")
 	elif ready and trip.leg == 0 and trip.time < 19:
 		_hint("Вспышка поражает всех врагов")
 	elif trip.leg > 0 and trip.time < 2.5:

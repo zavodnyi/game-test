@@ -7,16 +7,15 @@ var sea := World.new()
 var mixer := Mixer.new()
 var video: Object
 var pointer := -1
-var helm := -1
-var keyboard_helm := false
+var last_point := Vector2.ZERO
 var accumulator := 0.0
 var unfocused := false
 var entered := false
 var settled := false
 
 func _ready():
-	# Named keyboard actions for testing the same movement on a PC.
-	for pair in [[&"rise",[KEY_W,KEY_UP]], [&"descend",[KEY_S,KEY_DOWN]],
+	# Keyboard equivalents for the two in-flight actions.
+	for pair in [[&"dodge",[KEY_SHIFT,KEY_W,KEY_UP]],
 			[&"flare",[KEY_SPACE]], [&"back",[KEY_ESCAPE,KEY_P]]]:
 		if not InputMap.has_action(pair[0]):
 			InputMap.add_action(pair[0])
@@ -49,8 +48,6 @@ func _layout():
 func _go(next: Page):
 	pressed.clear()
 	pointer = -1
-	helm = -1
-	keyboard_helm = false
 	if trip:
 		trip.release_controls()
 	page = next
@@ -104,7 +101,10 @@ func _begin(route_seed := 0, mission := -1):
 	_go(Page.SAIL)
 
 func _cue(kind: String, _at: Vector2, _amount: int):
-	mixer.cue(kind)
+	match kind:
+		"parry": mixer.cue("pickup")
+		"dodge": mixer.cue("gate")
+		_: mixer.cue(kind)
 
 func _finish():
 	if settled:
@@ -150,14 +150,6 @@ func _process(dt: float):
 	if page == Page.SAIL:
 		accumulator += minf(dt,0.12)
 		while accumulator >= STEP and page == Page.SAIL:
-			if helm < 0:
-				var axis := Input.get_axis("rise","descend")
-				if not is_zero_approx(axis):
-					keyboard_helm = true
-					trip.lift(trip.altitude + axis * Run.HEIGHT_SPEED * STEP)
-				elif keyboard_helm:
-					trip.hold_height()
-					keyboard_helm = false
 			trip.step(STEP)
 			accumulator -= STEP
 			if trip.phase == Run.Phase.CAMP:
@@ -267,26 +259,22 @@ func _input(e: InputEvent):
 			_back()
 		elif e.is_action_pressed("flare") and page == Page.SAIL:
 			trip.sun()
+		elif e.is_action_pressed("dodge") and page == Page.SAIL:
+			trip.dodge()
 	elif e is InputEventScreenTouch:
 		var p := to_local(e.position)
 		var key := _button_at(p)
 		if e.pressed:
-			if key:
+			# Resolve on touch-down. An earlier hold/drag cannot redeem a later warning.
+			if page == Page.SAIL and DODGE_ZONE.has_point(p):
+				trip.dodge()
+			elif key:
 				pressed[e.index] = key
-			elif page == Page.SAIL:
-				# Once captured, a finger stays with its control across the divider.
-				if p.x < HELM_END:
-					if helm == -1:
-						helm = e.index
-						keyboard_helm = false
-						trip.lift(p.y)
-				elif pointer == -1:
-					pointer = e.index
-					trip.steer(p)
+			elif page == Page.SAIL and pointer == -1 and p.x >= 318:
+				pointer = e.index
+				last_point = p
+				trip.steer(p)
 		else:
-			if helm == e.index:
-				helm = -1
-				trip.hold_height()
 			if pointer == e.index:
 				pointer = -1
 				trip.stop_shooting()
@@ -295,7 +283,8 @@ func _input(e: InputEvent):
 			if not e.canceled and key != "" and expected == key:
 				_action(key)
 	elif e is InputEventScreenDrag and page == Page.SAIL:
-		if e.index == pointer:
-			trip.steer(to_local(e.position))
-		elif e.index == helm:
-			trip.lift(to_local(e.position).y)
+		var p := to_local(e.position)
+		# Tiny touch jitter must not silently acquire a new target after a kill.
+		if e.index == pointer and p.distance_squared_to(last_point) >= 8 * 8:
+			last_point = p
+			trip.steer(p)

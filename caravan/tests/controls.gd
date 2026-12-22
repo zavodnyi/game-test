@@ -6,7 +6,7 @@ const Profile = preload("res://scripts/profile.gd")
 var failures := 0
 var checks := 0
 var game
-var slot := "user://helm-%d.cfg" % Time.get_ticks_usec()
+var slot := "user://dodge-%d.cfg" % Time.get_ticks_usec()
 
 func check(ok: bool, label: String):
 	checks += 1
@@ -51,43 +51,62 @@ func migrate() -> bool:
 func controls() -> bool:
 	game._begin(16,0)
 	var r: Run = game.trip
-	touch(2,Vector2(185,60),true)
-	touch(1,Vector2(941,370),true)
-	check(game.helm == 2 and game.pointer == 1 and r.trigger and r.piloting,"two fingers")
-	check(r.requested==Run.HIGH and r.aim==Vector2(941,370),"clamp top")
-	drag(2,Vector2(567,705))
-	drag(1,Vector2(330,310))
-	check(r.requested==Run.LOW and r.aim==Vector2(330,310),"no finger swap across boundary")
-	for i in 12:
-		game._process(1.0/60)
-	check(r.altitude > 429 and r.tow_y < r.altitude,"trailing escort")
-	touch(2,Vector2.ZERO,false)
-	var parked := r.altitude
+	var button: Vector2 = game.DODGE_ZONE.get_center()
+	touch(2,button,true)
+	check(not r.trigger and not r.dodge(),"a held thumb cannot prepare a dodge")
+	r._spawn(Run.Foe.RAM,910)
+	var enemy: Dictionary = r.foes.front()
+	touch(1,enemy.p,true)
+	check(game.pointer == 1 and r.trigger and r.aimed() and r.shots.size()==1,"touch starts focused fire")
+	var previous_aim := r.aim
+	drag(1,enemy.p + Vector2(3,3))
+	check(r.aim == previous_aim and r.aimed(),"filter stationary touch jitter")
+	var mine := {"kind":Coast.Event.MINE,"p":Vector2(607,377)}
+	r.coast.obstacles.append(mine)
+	game._process(1.0/60)
+	check(r.can_dodge() and r.remaining>1.3 and not mine.evaded,"mine warns before impact")
+	touch(2,button,false)
+	check(not mine.evaded,"no buffered dodge on release")
+	touch(2,button,true)
+	check(not r.can_dodge() and mine.evaded and not r.dodge(),"one response on press")
+	check(game.pointer==1 and r.aimed(),"keep aim while dodging")
 	for i in 20:
 		game._process(1.0/60)
-	check(r.altitude==parked and r.trigger and not r.piloting,"hold height, keep fire")
-	touch(1,Vector2.ZERO,false,true)
-	check(not r.trigger and game.pointer == -1,"cancel shot")
-	touch(0,Vector2(191,254),true)
+	check(r.altitude < 250 and r.tow_y > r.altitude and r.shots.size() == 1 and enemy.hp == 60,"manoeuvre and continuous fire")
+	touch(2,button,false)
+	drag(1,Vector2(330,310))
+	check(r.aim==Vector2(330,310) and not r.aimed(),"drag releases target")
 	r.charge = 100
 	game.zone("sun",Rect2(1100,518,140,140))
-	touch(1,game.SUN_BUTTON,true)
-	touch(1,game.SUN_BUTTON,false)
-	check(r.charge == 0 and r.piloting and game.helm==0,"flare during movement")
+	touch(2,game.SUN_BUTTON,true)
+	touch(2,game.SUN_BUTTON,false)
+	check(r.charge == 0 and r.trigger and game.pointer==1,"flare with second finger")
+	touch(1,Vector2.ZERO,false,true)
+	check(not r.trigger and game.pointer == -1,"cancel shot")
+	for i in 110:
+		game._process(1.0/60)
+	check(r.hp==r.max_hp and r.danger.is_empty() and r.altitude==Run.CRUISE,"return after mine")
 	r.volley=0
 	r.shots.clear()
-	r._spawn(Run.Foe.BEE,915)
+	touch(0,Vector2(186,360),true)
 	game._process(1.0/60)
-	check(r.shots.size()==1 and not r.trigger,"helm assist")
+	check(r.shots.is_empty() and not r.trigger,"no automatic main cannon")
+	touch(0,Vector2.ZERO,false)
+	touch(1,Vector2(810,370),true)
+	var danger := {"p":r.ship()}
+	r._alert(danger,1.5)
 	game._notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
 	game._notification(NOTIFICATION_APPLICATION_FOCUS_IN)
-	check(game.page == game.Page.PAUSE and game.helm == -1 and not r.piloting,"release on interruption")
-	game._action("resume")
-	Input.action_press("rise")
+	var remaining := r.remaining
 	game._process(.1)
-	Input.action_release("rise")
-	game._process(.05)
-	check(not r.piloting and r.altitude < parked,"keyboard actions")
+	check(game.page == game.Page.PAUSE and game.pointer == -1 and not r.trigger,"release on interruption")
+	check(r.remaining==remaining and not danger.evaded,"response window frozen on pause")
+	game._action("resume")
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_W
+	key.pressed = true
+	game._input(key)
+	check(danger.evaded,"keyboard dodge")
 	r.phase = Run.Phase.DELIVERED
 	r.coast.intercepted = 2
 	r.gold = 12
@@ -106,18 +125,29 @@ func controls() -> bool:
 
 func obstacles() -> bool:
 	var r := Run.new([0,0,0],4,false,1,Coast.Ally.GUNNER)
-	r.coast.obstacles.append({"kind":Coast.Event.GATE,"p":Vector2(265,377),"leading":false,"safe":true})
+	var gate := {"kind":Coast.Event.GATE,"p":Vector2(870,235),"marked":false,"leading":false,"safe":true}
+	r.coast.obstacles.append(gate)
+	r.steer(gate.p)
+	r.stop_shooting()
+	check(gate.marked and r.course==235,"signal changes course")
+	for i in 220:
+		r._fly(1./60)
+		r._crossings(1./60)
+	check(r.coast.passed==1 and r.course==Run.CRUISE,"both ships passed one marked gate")
+	r.coast.obstacles.append({"kind":Coast.Event.GATE,"p":Vector2(265,377),"marked":false,"leading":false,"safe":true})
 	r._crossings(.016)
-	check(r.coast.passed==0 and r.coast.obstacles[0].leading,"wait for escort")
-	r.tow_y = 195
+	check(r.coast.passed==1 and r.coast.obstacles[0].leading,"wait for escort")
 	r._crossings(.78)
-	check(r.hp==84 and not r.coast.passed,"escort clipped")
+	check(r.hp==84 and r.coast.passed==1,"unmarked gate fails even at correct height")
 	r.coast.passed = 4
 	r.leg = 1
 	r._finish_leg()
 	check(r.phase==Run.Phase.MISSED and not r.stars(),"failed quota")
 	r = Run.new([0,0,0],1,false,2,Coast.Ally.SHIELD)
-	r.coast.obstacles.append({"kind":Coast.Event.FLASK,"p":r.ship()})
+	var flask := {"kind":Coast.Event.FLASK,"p":Vector2(630,210),"marked":false}
+	r.coast.obstacles.append(flask)
+	r.steer(flask.p)
+	r.steer(flask.p)
 	r._crossings(.016)
 	r._crossings(.016)
 	check(r.coast.found==1 and r.charge==47,"unique capture")
@@ -144,7 +174,9 @@ func obstacles() -> bool:
 	r.hook={"boss":r.foes.front(),"windup":0.0,"p":r.ship()}
 	r._hook_step(.016)
 	check(r.hp==77 and r.coast.hooked==1 and r.hook.is_empty(),"grapple damages once")
-	r.hook={"boss":r.foes.front(),"windup":0.0,"p":r.ship()+Vector2(0,160)}
+	r.hook={"boss":r.foes.front(),"windup":0.0,"p":r.ship()}
+	r._alert(r.hook,.01)
+	check(r.dodge(),"last instant response")
 	r._hook_step(.016)
 	check(r.hp==77 and r.coast.hooked==1,"grapple dodge")
 	var boss: Dictionary = r.foes.front()
@@ -155,6 +187,44 @@ func obstacles() -> bool:
 	check(boss.casts==0 and boss.last_hook==0 and r.hook.is_empty(),"ice cannot duplicate a hook")
 	return true
 
+func cannon() -> bool:
+	var r := Run.new([0,0,0],16,false,0,Coast.Ally.ENGINEER)
+	r._spawn(Run.Foe.BEE,880)
+	r._spawn(Run.Foe.RAM,980)
+	r.steer(r.foes.front().p)
+	check(r.shots[0].power==12 and r.shots[0].focused,"aimed damage")
+	r._hit(r.foes.front(),12,true)
+	r.shots.clear()
+	for i in 30:
+		r.step(1./60)
+	check(not r.aimed() and r.trigger and r.shots.is_empty(),"no automatic next target")
+	r.steer(r.foes.front().p)
+	check(r.aimed() and r.shots.size()==1,"manual retarget resumes volley")
+	r.release_controls()
+	r.shots.clear()
+	r.volley=0
+	r.steer(Vector2(650,105))
+	for i in 18:
+		r.step(1./60)
+	check(r.shots.size()==1 and r.shots[0].power==6,"one unfocused shot")
+	r.charge=35
+	var at := Vector2(700,300)
+	r.threats.append({"p":at})
+	r._strike({"p":at,"power":6})
+	check(r.charge==47 and r.coast.intercepted==1,"intercept charges the sun")
+	r.threats.append({"p":at})
+	r._strike({"p":at,"power":9,"ally":true})
+	check(r.charge==47 and r.coast.intercepted==1,"ally does not earn interception mastery")
+	r.installed=[Run.Mod.ICE,Run.Mod.BURST]
+	r._strike({"p":r.foes.front().p,"power":9,"ally":true})
+	check(r.charge==47 and r.foes.front().cold==0.0,"ally cannon has no player upgrades or charge")
+	r._strike({"p":r.foes.front().p,"power":12})
+	check(r.charge==48 and r.foes.front().cold>0,"player cannon upgrades")
+	r.coast.obstacles.append({"kind":Coast.Event.MINE,"p":r.ship()})
+	r._crossings(.016)
+	check(r.hp==84 and not r.dodge(),"missed mine hits once, no late dodge")
+	return true
+
 func _initialize():
 	await process_frame
 	game = preload("res://main.tscn").instantiate()
@@ -162,7 +232,7 @@ func _initialize():
 	game.captain.sound = false
 	game.captain.music = false
 	root.add_child(game)
-	for id in ["migrate","controls","obstacles"]:
+	for id in ["migrate","controls","obstacles","cannon"]:
 		check(call(id)==true, id + " completed")
 	for suffix in ["",".bak",".run",".run.bak"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(slot+suffix))

@@ -10,10 +10,10 @@ const LABELS := ["Первый караван", "Сухое русло", "Три
 const PLACES := [Place.PORT, Place.ROCKS, Place.WELLS, Place.HIVE, Place.BEACON, Place.FORT]
 const TASKS := [
 	"Доведи караван до перевала.",
-	"Проведи связку через 5 из 8 ворот.",
-	"Собери 5 из 8 фляг с водой.",
+	"Отметь прицелом 5 из 8 ворот.",
+	"Наведи прицел на 5 из 8 фляг.",
 	"Отбей налёт механических ос.",
-	"Собери 4 из 6 огней для маяка.",
+	"Отметь прицелом 4 из 6 огней.",
 	"Победи корсара у крепости."
 ]
 const MASTERY := [
@@ -23,7 +23,7 @@ const MASTERY := [
 ]
 const CREW := ["Канонерка", "Страж", "Механик"]
 const PERKS := [
-	["Огонь каждые 1,5 с", "Вспышка бьёт на 12 сильнее"],
+	["9 урона каждые 1,5 с", "Вспышка бьёт на 12 сильнее"],
 	["Щит раз в 16 секунд", "Вспышка возвращает щит"],
 	["Ремонт 6 ед. за 10 секунд", "Вспышка чинит ещё 8 ед."]
 ]
@@ -38,35 +38,38 @@ const SQUADS := [
 	[["21","23","4","131","42","13","231","14","22","214"], ["13","22","431","23","24","31","113","223","44","221"]],
 	[["11","31","22","41","431","22","113","24","313","42","224"], ["231","44","22","341","211","42","6"]]
 ]
-# Triples are [activation second, obstacle type, altitude of its safe centre].
+# [second, kind, height]. Mines track the convoy until the warning appears.
+# Their approach time varies separately from formation / lane randomness.
 const EVENTS := [
-	[[],[]],
+	[[],[[10,3,377]]],
 	[
 		[[1,0,320],[8,0,490],[15,0,235],[22,0,440]],
-		[[1,0,500],[8,0,225],[15,0,415],[22,0,260]]
+		[[1,0,500],[8,0,225],[11.5,3,377],[15,0,415],[22,0,260]]
 	],
 	[
-		[[1,1,285],[8,1,505],[11,3,510],[15,1,240],[22,1,465]],
-		[[1,1,485],[5,3,495],[8,1,220],[15,1,450],[18,3,443],[22,1,300]]
+		[[1,1,285],[8,1,505],[11,3,377],[15,1,240],[22,1,465]],
+		[[1,1,485],[5,3,377],[8,1,220],[15,1,450],[18,3,377],[22,1,300]]
 	],
 	[
-		[[2,3,360],[9,3,225],[17,3,505],[26,3,350]],
-		[[2,3,480],[8,3,310],[14,3,185],[21,3,450],[29,3,375]]
+		[[7,3,377],[23,3,377]],
+		[[15,3,377]]
 	],
 	[
-		[[1,2,490],[6,0,265],[10,2,255],[15,3,255],[19,2,520],[24,0,370]],
-		[[1,0,250],[5,2,220],[9,3,245],[13,2,470],[18,0,285],[23,2,245],[26,3,290]]
+		[[1,2,490],[6,0,265],[10,2,255],[15,3,377],[19,2,520],[24,0,370]],
+		[[1,0,250],[5,2,220],[9,3,377],[13,2,470],[18,0,285],[23,2,245],[26,3,377]]
 	],
 	[
-		[[1,0,480],[6,3,470],[10,0,265],[16,3,255],[22,0,475],[27,3,455]],
-		[[1,3,315],[7,3,505],[11,3,225]]
+		[[1,0,480],[7,3,377],[12,0,265],[17,3,377],[23,0,475]],
+		[[6,3,377]]
 	]
 ]
 const FLIGHT_SPEED := 224.0
+const MARK_RADIUS := 88.0
+const MARK_LIMIT := 470.0
 const GATE_ROOM := 103.0
-const CATCH_RADIUS := 91.0
-const MINE_RADIUS := 77.0
 
+var timing := RandomNumberGenerator.new()
+var plan: Array = []
 var job: int
 var obstacles: Array[Dictionary] = []
 var index := 0
@@ -76,24 +79,29 @@ var intercepted := 0
 var swarm_best := 0
 var hooked := 0
 
-func _init(id: int):
+func _init(id: int, route_seed: int):
 	job = id
+	timing.seed = route_seed
 
-func start_leg():
+func start_leg(leg: int):
 	obstacles.clear()
 	index = 0
+	plan = EVENTS[job][leg].duplicate(true)
+	for event in plan:
+		if event[1] == Event.MINE:
+			# On the pass wait until both ships have cleared the preceding gate.
+			event[0] += timing.randf_range(-0.45 if job == Job.PASS else -1.75,1.75)
 
-func scroll(leg: int, elapsed: float, dt: float):
-	var plan: Array = EVENTS[job][leg]
+func scroll(elapsed: float, dt: float):
 	while index < plan.size() and elapsed >= plan[index][0]:
 		var data: Array = plan[index]
-		obstacles.append({"kind":data[1],"p":Vector2(1350,data[2]),"leading":false,"safe":true})
+		obstacles.append({"kind":data[1],"p":Vector2(1350,data[2]),"marked":false,"leading":false,"safe":true})
 		index += 1
 	for obj in obstacles:
 		obj.p.x -= FLIGHT_SPEED * dt
 
-func settled(leg: int) -> bool:
-	return obstacles.is_empty() and index == EVENTS[job][leg].size()
+func settled() -> bool:
+	return obstacles.is_empty() and index == plan.size()
 
 func success() -> bool:
 	match job:
