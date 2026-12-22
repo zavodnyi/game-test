@@ -46,6 +46,8 @@ func _layout():
 	queue_redraw()
 
 func _go(next: Page):
+	if next == Page.HOME:
+		practice = false
 	pressed.clear()
 	pointer = -1
 	if trip:
@@ -57,12 +59,14 @@ func _go(next: Page):
 			track = 1
 		elif trip.place() in [Coast.Place.HIVE,Coast.Place.FORT]:
 			track = 2
+		elif trip.place() >= Coast.Place.AQUEDUCT:
+			track = 4 if trip.place() in [Coast.Place.SHRINE,Coast.Place.FOUNDRY] else 3
 		mixer.theme(track)
 	elif page in [Page.CHART,Page.HOME]:
 		mixer.theme(0)
 	phase_time = 0.0
 	targets.clear()
-	sea.visible = page in [Page.SAIL, Page.STOP, Page.PAUSE, Page.TALLY]
+	sea.visible = page in [Page.SAIL, Page.STOP, Page.FORK, Page.PAUSE, Page.TALLY]
 	sea.queue_redraw()
 	queue_redraw()
 	_sound()
@@ -88,10 +92,14 @@ func _notification(what: int):
 			_back()
 
 func _begin(route_seed := 0, mission := -1):
-	if mission > captain.unlocked():
+	if practice:
+		if not demo or mission < Coast.PER_REGION or mission >= Coast.COUNT:
+			return
+	elif mission > captain.unlocked():
 		return
 	first_award = 0
-	trip = Run.new(captain.levels,route_seed,storm,mission,captain.wing)
+	trip = Run.new([2,2,2] if practice else captain.levels,route_seed,storm,mission,
+		trial_wing if practice else captain.wing)
 	trip.effect.connect(_cue)
 	sea.start(trip)
 	accumulator = 0
@@ -102,8 +110,12 @@ func _begin(route_seed := 0, mission := -1):
 
 func _cue(kind: String, _at: Vector2, _amount: int):
 	match kind:
-		"parry": mixer.cue("pickup")
+		"counter","parry": mixer.cue("pickup")
 		"dodge": mixer.cue("gate")
+		"pair","free": mixer.cue("rescue")
+		"ore","link": mixer.cue("pickup")
+		"exposed": mixer.cue("gate")
+		"barrier","shell": mixer.cue("shield")
 		_: mixer.cue(kind)
 
 func _finish():
@@ -111,6 +123,11 @@ func _finish():
 		return
 	settled = true
 	var victory := trip.phase == Run.Phase.DELIVERED
+	if practice:
+		bonus = 0
+		_go(Page.TALLY)
+		mixer.cue("win" if victory else "loss")
+		return
 	if victory and trip.coast:
 		first_award = captain.mark(trip.coast.job,trip.stars())
 		trip.gold += first_award
@@ -166,18 +183,40 @@ func _action(key: String):
 	mixer.cue("tap")
 	match key:
 		"start": _begin()
+		"practice":
+			if demo and page == Page.HOME:
+				practice = true
+				trial_wing = captain.wing
+				selected = Coast.PER_REGION
+				_go(Page.CHART)
 		"chart":
 			if page == Page.HOME:
 				selected = captain.unlocked()
 			elif page == Page.TALLY and trip.coast:
-				selected = mini(captain.unlocked(),trip.coast.job + int(trip.phase==Run.Phase.DELIVERED))
+				selected = mini(chart_limit(),trip.coast.job + int(trip.phase==Run.Phase.DELIVERED))
+			_go(Page.CHART)
+		"region":
+			toast_time = 0
+			practice = false
+			selected = mini(captain.unlocked(),Coast.PER_REGION-1) if selected>=Coast.PER_REGION else maxi(captain.unlocked(),Coast.PER_REGION)
+			_go(Page.CHART)
+		"current":
+			selected = captain.unlocked()
 			_go(Page.CHART)
 		"sail","retry": _begin(0,selected)
+		"camp": _go(Page.STOP)
+		"detour","assault":
+			if page == Page.FORK:
+				trip.choose(pending,key=="assault")
+				_go(Page.SAIL)
 		"escort": _go(Page.ESCORT)
 		"difficulty":
 			storm = not storm
 			_notify("Пираты сильнее. За победу +180 монет" if storm else "Обычный рейс")
-		"help": _go(Page.HELP)
+		"help":
+			scarlet_help = false
+			_go(Page.HELP)
+		"guide": scarlet_help = not scarlet_help
 		"home": _go(Page.HOME)
 		"yard","cancel": _go(Page.YARD)
 		"pause": _go(Page.PAUSE)
@@ -205,20 +244,27 @@ func _action(key: String):
 				video.request_video()
 		_:
 			if key.begins_with("job") and page == Page.CHART:
-				var id := key.right(1).to_int()
-				if id <= captain.unlocked():
+				var id := key.trim_prefix("job").to_int()
+				if id <= chart_limit():
 					selected = id
 					phase_time = 0
 					toast_time = 0
 				else:
 					_notify("Сначала пройди «%s»" % Coast.LABELS[captain.unlocked()])
 			elif key.begins_with("wing") and page == Page.ESCORT:
-				captain.wing = key.right(1).to_int()
-				_save()
+				if practice:
+					trial_wing = key.right(1).to_int()
+				else:
+					captain.wing = key.right(1).to_int()
+					_save()
 				_go(Page.CHART)
 			elif key.begins_with("pick") and page == Page.STOP:
-				trip.choose(trip.offers[key.right(1).to_int()])
-				_go(Page.SAIL)
+				pending = trip.offers[key.right(1).to_int()]
+				if trip.coast and trip.coast.job in Coast.FORKS:
+					_go(Page.FORK)
+				else:
+					trip.choose(pending)
+					_go(Page.SAIL)
 			elif key.begins_with("upgrade") and page == Page.YARD:
 				pending = key.right(1).to_int()
 				var missing: int = Profile.COSTS[captain.levels[pending]] - captain.wallet
@@ -233,6 +279,7 @@ func _back():
 	match page:
 		Page.PAUSE: _go(Page.SAIL)
 		Page.SAIL: _go(Page.PAUSE)
+		Page.FORK: _go(Page.STOP)
 		Page.CONFIRM: _go(Page.YARD)
 		Page.ESCORT: _go(Page.CHART)
 		Page.TALLY:

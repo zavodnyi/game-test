@@ -1,6 +1,6 @@
 extends SceneTree
 # Play the actual fixed-step campaign. The aim RNG is separate from enemy RNG.
-# godot --headless --script tests/balance.gd -- [rank] [seeds] [comma-separated styles] [cargo]
+# godot --headless --script tests/balance.gd -- [rank] [seeds] [comma-separated styles] [cargo] [scarlet|forks] [assault]
 const Profile = preload("res://scripts/profile.gd")
 const Run = preload("res://scripts/voyage.gd")
 const Coast = preload("res://scripts/coast.gd")
@@ -10,6 +10,7 @@ const STYLES := ["dodge","signals","park","line","slow","mixed","regular","preci
 # Ticks between decisions, probability of skipping one and aim error on each axis.
 const PROFILES := {"slow":[54,0.25,130.0],"mixed":[45,0.20,105.0],"regular":[33,0.125,85.0]}
 var timeouts := 0
+var assault := false
 
 func simulate(job: int, wing: int, seed_id: int, levels: Array, style: String, freight: bool) -> Run:
 	var r := Run.new(levels,seed_id,false,job,wing)
@@ -21,7 +22,7 @@ func simulate(job: int, wing: int, seed_id: int, levels: Array, style: String, f
 	var error: float = profile[2]
 	for tick in 60 * 180:
 		if r.phase == Run.Phase.CAMP:
-			r.choose(r.offers[2 if freight else 0])
+			r.choose(r.offers[2 if freight else 0],assault)
 		if r.phase != Run.Phase.SAILING:
 			break
 		# Same dodge timing and flare decisions in every aiming comparison.
@@ -93,6 +94,7 @@ func career(wing: int, seed_id: int, video: bool):
 
 func _initialize():
 	var args := OS.get_cmdline_user_args()
+	var first := Coast.PER_REGION if args.has("scarlet") else 0
 	if args.has("career"):
 		print("format,bonus,wing,seed,mission,attempt,win,hull,gun,gem,gold,wallet_before_shop")
 		for video in [false,true]:
@@ -106,11 +108,14 @@ func _initialize():
 	var styles := PackedStringArray(STYLES)
 	if args.size() > 2:
 		styles = args[2].split(",")
-	var freight := args.size() > 3 and args[3] == "cargo"
+	var freight := args.has("cargo")
+	assault = args.has("assault")
 	print("format,rank,cargo,style,mission,wing,seed,win,perfect,hp_pct,gold,kills,seconds,timeout")
 	for style in styles:
 		assert(style in STYLES)
-		for job in Coast.COUNT:
+		for job in range(first,Coast.COUNT):
+			if args.has("forks") and job not in Coast.FORKS:
+				continue
 			for wing in Coast.CREW.size():
 				for i in range(1,seeds+1):
 					trial(job,wing,i,rank,style,freight)

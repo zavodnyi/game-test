@@ -86,6 +86,13 @@ func meter(rect: Rect2, percent: float, tint: Color):
 		box(Rect2(rect.position+Vector2(6,5), Vector2(maxf(w-4,0),3)), Color(1,1,1,0.28), 2)
 
 const Coast = preload("res://scripts/coast.gd")
+const SCARLET = preload("res://art/scarlet.png")
+const ENEMIES = preload("res://art/enemies.png")
+const BOSSES = preload("res://art/bosses.png")
+const BOSS_RECTS := [
+	Rect2(1,2,511,482), Rect2(516,2,566,482), Rect2(1096,2,439,482),
+	Rect2(2,512,505,474), Rect2(515,512,534,474), Rect2(1072,512,452,474)
+]
 const CHART = preload("res://art/chart.png")
 const CREW = preload("res://art/crew.png")
 const ROCKS = preload("res://art/rocks.png")
@@ -115,3 +122,9 @@ func stars(center: Vector2, mask: int, size: float):
 		var at := center + Vector2((i-1)*size*1.04,-size*.12 if i==1 else 0)
 		var gold := bool(mask & (1<<i))
 		gear(5,at,size,0.0,Color.WHITE if gold else Color("624f60"))
+
+func scarlet(id: int, at: Vector2, width: float, angle := 0.0, tint := Color.WHITE):
+	if id < 6:
+		_sprite(ENEMIES,Rect2(id%3*512,id/3*512,512,512),at,width,angle,tint)
+	else:
+		_sprite(BOSSES,BOSS_RECTS[id-6],at,width,angle,tint)

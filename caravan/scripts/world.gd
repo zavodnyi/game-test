@@ -1,6 +1,5 @@
-extends "res://scripts/paint.gd"
+extends "res://scripts/cliff_world.gd"
 
-var run: Run
 var sparks: Array[Dictionary] = []
 var rumble := 0.0
 const LAGOON = preload("res://art/ocean.png")
@@ -38,6 +37,9 @@ func _desert(t: float):
 	var scene := run.place()
 	var water := scene in [Coast.Place.WELLS,Coast.Place.BEACON,Coast.Place.FORT]
 	var canvas := Rect2(area.position-Vector2(12+scroll,12),bg)
+	if scene >= Coast.Place.AQUEDUCT:
+		_cliffs(canvas,t,scene)
+		return
 	if scene <= Coast.Place.SUN:
 		draw_texture_rect(SCENERY[scene],canvas,false)
 	else:
@@ -68,18 +70,6 @@ func _desert(t: float):
 		if scene == Coast.Place.SUN:
 			jewel(Vector2(x,297+190*sin(i+t*0.9)), 3.0+1.6*sin(i+4*t), Color("fff38884"))
 
-func _shimmer(t: float, scene: int):
-	var bright := Color("fff8e4") if scene != Coast.Place.FORT else Color("ffac73")
-	for i in 45:
-		var light := sin(i*14.1+t*3.1)
-		var x := fposmod(i*130.7 - (t*67),2400)-520
-		var y := 304 + fmod(97.67*i,417) + 4*light
-		if light > .1:
-			var at := Vector2(x,y)
-			draw_line(at-Vector2(light*13,0),at+Vector2(light*13,0),Color(bright,light*.55),2.1)
-			if i%2 == 0:
-				jewel(at,4.6*light,Color(bright,light*.8))
-
 func _hover(p: Vector2, w: float, enemy: bool, phase: float):
 	var sign_x := 1.0 if enemy else -1.0
 	var foot := p + Vector2(0, w * 0.48)
@@ -109,7 +99,10 @@ func _convoy(t: float):
 		if i == 0 and run.wing >= 0:
 			crew(run.wing,tow,w,.04*sin(t*2.7)+run.tilt*.08)
 		else:
-			unit(0,tow,w,0.055*sin(2.3*t+i))
+			if run.coast and run.coast.job>=Coast.PER_REGION:
+				scarlet(5,tow,w*1.17,.055*sin(t*2.3))
+			else:
+				unit(0,tow,w,0.055*sin(2.3*t+i))
 		if i > 0:
 			icon(5,tow+Vector2(-20,25),44)
 	if run.wing == Coast.Ally.SHIELD and run.wing_timer <= 0:
@@ -135,7 +128,8 @@ func _enemy(e: Dictionary):
 	var p: Vector2 = e.p
 	var boss: bool = e.kind in [Run.Foe.ADMIRAL,Run.Foe.CORSAIR]
 	var aggro: bool = boss or (e.kind == Run.Foe.SORCERER and e.casts < 2)
-	_hover(p,w,true,e.t)
+	if e.kind not in [Foe.CAGE,Foe.CRYSTAL,Foe.MISSILE,Foe.NODE,Foe.GUN]:
+		_hover(p,w,true,e.t)
 	if aggro and e.cd < 0.65 and run.hook.is_empty():
 		draw_line(p,run.ship(),Color("ab1f7237"),6)
 		draw_circle(p+Vector2(-e.r*.76,0), 28.0-20.0*e.cd, Color("fdb5ffde"))
@@ -145,6 +139,9 @@ func _enemy(e: Dictionary):
 		draw_arc(p,e.r+7,0,TAU,32,Color("acffffdb"),3,true)
 	if e.hit > 0.04:
 		tint = Color(1.7,1.35,1.1)
+	if e.kind >= Foe.GUARD:
+		_cliff_enemy(e,tint)
+		return
 	if boss and e.get("turn",0) > 0:
 		var side := 1.0 if e.flank == Run.HIGH else -1.0
 		for i in range(-2,3):
@@ -210,6 +207,9 @@ func _grapple():
 		return
 	var p: Vector2 = run.hook.p
 	var origin: Vector2 = run.hook.boss.p - Vector2(81,0)
+	if run.hook.has("attack"):
+		_trap(run.hook.attack,p,origin)
+		return
 	if run.hook.windup > 0:
 		var s := absf(sin(run.journey*10))
 		draw_rect(Rect2(0,p.y-64,p.x,128),Color(1,.08,.04,.16 + .10*s))
@@ -227,7 +227,7 @@ func _effects():
 		var p: Vector2 = f.p
 		var flash := pow(1.0-u, 2)
 		var tone := MINT if f.type == "sun" else GOLD
-		if f.type == "warning":
+		if f.type == "warning" or _special_effect(f.type,p,u):
 			continue
 		if f.type == "turn":
 			draw_arc(p,78+116*u,0,TAU,48,Color(GOLD,flash),7,true)
@@ -282,6 +282,8 @@ func _draw():
 	_desert(t)
 	if run.coast:
 		_obstacles(t)
+		if run.coast.job >= Coast.PER_REGION:
+			_connectors()
 	_convoy(t)
 	for e in run.foes:
 		_enemy(e)
@@ -302,6 +304,12 @@ func _draw():
 			draw_arc(dest,r+5,-PI/2,-PI/2+TAU*(1.0-run.settling/Run.FOCUS_TIME),24,GOLD,4,true)
 		draw_circle(dest,3,Color("fff7a2"))
 	for ball in run.threats:
+		if ball.has("jade"):
+			draw_line(ball.p,ball.p-ball.v*.14,Color("3bf3be94"),16)
+			draw_circle(ball.p,21,Color("0c3d48"))
+			draw_circle(ball.p,17,MINT)
+			jewel(ball.p,13,PAPER)
+			continue
 		draw_line(ball.p,ball.p-ball.v*0.15, Color("b82bf991"),16)
 		draw_circle(ball.p,24, Color("991b9961"))
 		if ball.damage == Run.BOSS_SHOT:
@@ -310,6 +318,10 @@ func _draw():
 		draw_circle(ball.p,12, Color("f04fe8"))
 		draw_circle(ball.p,7, Color("fff2fc"))
 	for ball in run.shots:
+		if ball.has("counter"):
+			draw_line(ball.p,ball.p-ball.v*.096,MINT,14,true)
+			scarlet(10,ball.p,98,ball.v.angle()+PI,Color(.7,1.35,1.15))
+			continue
 		if ball.has("ally"):
 			draw_line(ball.p,ball.p-ball.v*.056,Color("1bbcbaae"),12)
 			draw_circle(ball.p,9,MINT)

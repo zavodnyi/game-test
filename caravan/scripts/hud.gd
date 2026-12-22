@@ -10,7 +10,9 @@ const SUN_BUTTON := Vector2(1168,587)
 const DODGE_ZONE := Rect2(31,548,280,136)
 const STOPS := [Vector2(165,399), Vector2(342,251), Vector2(537,403),
 		Vector2(727,200), Vector2(910,393), Vector2(1100,223)]
-enum Page { HOME, HELP, SAIL, STOP, PAUSE, TALLY, YARD, CONFIRM, CHART, ESCORT }
+const CRAGS := [Vector2(146,410), Vector2(322,229), Vector2(532,392),
+	Vector2(773,211), Vector2(949,404), Vector2(1122,199)]
+enum Page { HOME, HELP, SAIL, STOP, PAUSE, TALLY, YARD, CONFIRM, CHART, ESCORT, FORK }
 var selected := 0
 var first_award := 0
 var page := Page.HOME
@@ -26,6 +28,9 @@ var toast_time := 0.0
 var bonus := 0
 var ad_wait := false
 var demo := false
+var practice := false
+var trial_wing := 0
+var scarlet_help := false
 var awarded := false
 var ad_available := false
 var storm := false
@@ -123,6 +128,8 @@ func _home():
 	_settings(64,58)
 	circle_button("help",Vector2(236,58),"?")
 	_wallet(1160,54,captain.wallet)
+	if demo:
+		button("practice","Проба 0.3",1130,136,208,60,BASE,24)
 	if captain.wins:
 		button("difficulty","Обычный рейс" if storm else "Буря  +180",464,56,238,60,BASE,22)
 	if captain.runs:
@@ -142,7 +149,7 @@ func _marker(at: Vector2, i: int, unlocked: bool):
 	draw_circle(center+Vector2(0,5),r+4,DARK)
 	draw_circle(center,r+3,DARK)
 	draw_circle(center,r,GOLD if unlocked else Color("b1b3ac"))
-	draw_circle(center,r-4,Color("b7442e") if i == 5 and unlocked else TEAL if unlocked else BASE)
+	draw_circle(center,r-4,Color("b7442e") if i in [Coast.Job.CORSAIR,Coast.Job.STING,Coast.Job.KEEP] and unlocked else TEAL if unlocked else BASE)
 	draw_arc(center,r-8,PI,TAU,32,Color("ffeaaf62"),3,true)
 	if unlocked:
 		text(str(i+1),at.x,at.y,33 if focus else 26,PAPER,4)
@@ -150,21 +157,26 @@ func _marker(at: Vector2, i: int, unlocked: bool):
 		draw_arc(at+Vector2(0,-4),9,PI,TAU,18,Color("c5c6bb"),4,true)
 		box(Rect2(at+Vector2(-13,-5),Vector2(26,20)),Color("c5c6bb"),4)
 		draw_circle(at+Vector2(0,4),3,BASE)
-	if captain.stars[i] or focus:
+	if not practice and (captain.stars[i] or focus):
 		box(Rect2(center+Vector2(-49,31),Vector2(98,36)),DARK,18,GOLD,2)
 		stars(center+Vector2(0,49),captain.stars[i],29)
 	zone("job%d"%i,Rect2(at-Vector2(56,56),Vector2(112,122)))
 
+func chart_limit() -> int:
+	return Coast.COUNT-1 if practice else captain.unlocked()
+
 func _chart():
-	draw_texture_rect(CHART,bounds(),false)
+	var region := selected / Coast.PER_REGION
+	var first := region * Coast.PER_REGION
+	draw_texture_rect(SCARLET if region else CHART,bounds(),false)
 	for j in 17:
 		var light := sin(2.5*timer+j*4.4)
 		var here := Vector2(1126+fmod(j*123.7,145.0),399+fmod(j*58.1,100))
 		if light > 0:
 			jewel(here,light*4.8,Color(PAPER,light))
-	var open := captain.unlocked()
+	var open := chart_limit()
 	var pos: Array[Vector2] = []
-	for v in STOPS:
+	for v in (CRAGS if region else STOPS):
 		var at: Vector2 = bounds().position+v*get_viewport_rect().size/Vector2(1280,720)
 		pos.append(Vector2(at.x,clampf(at.y,198,414)))
 	for i in range(1,pos.size()):
@@ -175,15 +187,24 @@ func _chart():
 			var t := float(j)/n
 			var dot := a.lerp(b,t)+Vector2(0,29*sin(PI*t))
 			draw_circle(dot,6,Color("422330da"))
-			draw_circle(dot,4,GOLD if i<=open else Color("e6c6a9"))
+			draw_circle(dot,4,GOLD if first+i<=open else Color("e6c6a9"))
 	for i in pos.size():
-		_marker(pos[i],i,i<=open)
+		_marker(pos[i],first+i,first+i<=open)
 	circle_button("home",Vector2(65,57),"back")
 	_wallet(1150,55,captain.wallet)
 	frame(Rect2(373,17,534,83),BASE,38)
-	text("Янтарный берег",573,56,40,PAPER,0,SERIF)
-	gear(5,Vector2(774,57),40)
-	text("%d / 18"%captain.total_stars(),834,57,21,GOLD)
+	text(Coast.REGIONS[region],573,56,40,PAPER,0,SERIF)
+	if practice:
+		text("Выбери задание",233,57,23,PAPER,5)
+	elif region == 0:
+		button("region","Алые скалы  ›",239,56,225,59,BASE,21)
+	else:
+		button("region","‹  Янтарный берег",239,56,225,59,BASE,21)
+	if practice:
+		text("ПРОБА",815,57,26,GOLD)
+	else:
+		gear(5,Vector2(774,57),40)
+		text("%d / %d"%[captain.total_stars(),Coast.COUNT*3],834,57,21,GOLD)
 	var award: int = Coast.FIRST_CLEAR[selected]
 	frame(Rect2(49,505,1182,185),BASE,27)
 	text(Coast.LABELS[selected],335,546,34,GOLD)
@@ -193,26 +214,32 @@ func _chart():
 	text(special,346,649,20,LIGHT_BLUE)
 	var r := Rect2(611,529,286,136)
 	box(r,TEAL if pressed.values().has("escort") else LIGHT_INK,19,LIGHT_BLUE,2)
-	crew(captain.wing,Vector2(675,594+sin(timer*2.7)*3),111)
-	text(Coast.CREW[captain.wing],799,573,23,PAPER)
+	var wing := trial_wing if practice else captain.wing
+	crew(wing,Vector2(675,594+sin(timer*2.7)*3),111)
+	text(Coast.CREW[wing],799,573,23,PAPER)
 	text("Сменить",799,618,21,MINT)
 	zone("escort",r)
-	if captain.stars[selected]:
+	if practice:
+		text("Без наград",1055,556,24,MINT)
+	elif captain.stars[selected]:
 		stars(Vector2(1056,561),captain.stars[selected],42)
 	else:
 		icon(0,Vector2(949,558),36)
 		text("+%d за победу"%award,1072,558,23,GOLD)
-	button("sail","В путь",1055,626,250,72,SAIL,31)
+	if selected > open:
+		button("current","К заданию %d"%(open+1),1055,626,251,72,SEA,24)
+	else:
+		button("sail","В бой" if practice else "В путь",1055,626,250,72,SAIL,31)
 
 func _escort():
-	draw_texture_rect(CHART,bounds(),false)
+	draw_texture_rect(SCARLET if selected>=Coast.PER_REGION else CHART,bounds(),false)
 	veil()
 	circle_button("chart",Vector2(65,57),"back")
 	text("Корабль сопровождения",640,76,57,GOLD,7,SERIF)
 	text("Выбери помощника на этот рейс",640,138,25,PAPER,4)
 	for i in 3:
 		var x := 264+376*i
-		var active := i == captain.wing
+		var active := i == (trial_wing if practice else captain.wing)
 		var rect := Rect2(x-173,188,346,455)
 		frame(rect,Color("114354") if active else BASE,24,GOLD if active else LIGHT_BLUE)
 		crew(i,Vector2(x,304+sin(timer*2+i)*5),196)
@@ -265,18 +292,28 @@ func _help():
 	background(COVER)
 	veil()
 	frame(Rect2(194,64,892,594))
-	text("Как играть",640,132,52,GOLD,0,SERIF)
+	text("Алые скалы" if scarlet_help else "Как играть",640,132,52,GOLD,0,SERIF)
 	var guides := [
 		[1,"Коснись врага или задержи на нём прицел.","Золотой прицел даёт очередь. После рывка целься снова."],
 		[7,"Сбивай фиолетовые заряды ядрами.","Зарядил солнце? Коснись его для вспышки."],
 		[3,"Мина или крюк? Жми «Уворот» слева внизу.","Успей до конца шкалы. Стрельбу можно продолжать."],
 		[5,"Наводи прицел на кольца, фляги и огни.","Через отмеченные ворота караван пройдёт сам."]]
+	if scarlet_help:
+		guides = [
+			[4,"Белая метка требует прицельного выстрела.","Сломай замок клетки или разбей золотую жилу."],
+			[10,"Целься в ракету, чтобы вернуть её врагу.","Вспышка уничтожает ракеты без ответного удара."],
+			[9,"Разбей оба кристалла с разницей до 4 секунд.","Каждая пара даёт ещё 24% заряда солнца."],
+			[7,"Сбей обереги скорпиона или пушки крепости.","Ударь по открытой цели. Жми «Уворот» по сигналу."]]
 	for i in guides.size():
 		var y := 202+i*93
-		icon(guides[i][0],Vector2(284,y+9),68)
+		if scarlet_help:
+			scarlet(guides[i][0],Vector2(284,y+9),84)
+		else:
+			icon(guides[i][0],Vector2(284,y+9),68)
 		text(guides[i][1],689,y-9,24)
 		text(guides[i][2],689,y+25,22,LIGHT_BLUE)
-	button("home","Понятно",640,594,286,65,SAIL)
+	button("guide","К управлению" if scarlet_help else "Алые скалы",471,594,299,65,SEA,24)
+	button("home","Понятно",804,594,286,65,SAIL)
 
 func _response():
 	if not trip.danger.is_empty():
@@ -284,7 +321,7 @@ func _response():
 		var ready := trip.can_dodge()
 		var tone := GOLD if ready else MINT
 		var centre := rect.get_center()
-		var danger_name := "МИНА" if trip.hook.is_empty() else "КРЮК"
+		var danger_name: String = "МИНА" if trip.hook.is_empty() else trip.hook.get("attack","Крюк").to_upper()
 		var fraction := clampf(trip.remaining / trip.window,0,1)
 		frame(rect,Color("ae3226") if ready else TEAL,24,tone)
 		text(danger_name if ready else "МАНЁВР",centre.x,centre.y-34,18,tone,2)
@@ -325,7 +362,11 @@ func _hud():
 		box(Rect2(x,68,span-14,7),Color("47566b"),4)
 		if f > 0.01:
 			box(Rect2(x,68,(span-14)*f,7),GOLD,4)
-	_wallet(1044,55,trip.gold)
+	if practice:
+		box(Rect2(957,31,168,48),BASE,24,GOLD,2)
+		text("Проба • ур. 2",1041,55,20,GOLD)
+	else:
+		_wallet(1044,55,trip.gold)
 	circle_button("pause", Vector2(1197,56),"pause")
 	_response()
 	var ready := trip.charge == Run.SUN_MAX
@@ -338,27 +379,33 @@ func _hud():
 	text("Вспышка",SUN_BUTTON.x,670,21,PAPER,5)
 	var boss := false
 	for e in trip.foes:
-		if e.kind in [Run.Foe.ADMIRAL,Run.Foe.CORSAIR]:
+		if e.kind in Run.Siege.BOSSES:
 			boss = true
 			meter(Rect2(425,107,430,33),float(e.hp)/e.max,Color("d14762"))
-			var title := "Адмирал" if e.kind == Run.Foe.ADMIRAL else "Красный корсар"
-			text("%s  •  %d"%[title,e.hp],640,123,20,PAPER,4)
+			var title: String = Run.Siege.TITLES[e.kind]
+			var line := "%s  •  %d"%[title,e.hp]
+			if e.has("escape"):
+				line += "  •  %d с"%ceili(e.escape)
+			text(line,640,123,20,RED.lightened(.5) if e.get("escape",70)<12 else PAPER,4)
 	if trip.coast and not boss:
-		var done: bool = trip.coast.mastered() if trip.coast.job in [0,3,5] else trip.coast.success()
+		var done: bool = trip.coast.mastered() if trip.coast.job in [0,3,5,8,11] else trip.coast.success()
 		box(Rect2(497,98,286,43),Color("152440e8"),21)
 		text(trip.coast.counter(),640,119,21,MINT if done else GOLD,2)
+	var encounter := _siege_tip()
 	if trip.can_dodge():
 		if trip.coast and trip.coast.job < 2:
 			_hint("Жми «Уворот» слева, пока горит шкала")
+	elif encounter:
+		_hint(encounter)
 	elif boss and trip.reacquire > 0:
 		_hint("Босс сменил курс! Наведи прицел снова")
 	elif trip.leg == 0 and trip.time < 5:
 		var hint := "Для очереди задержи прицел на враге"
 		if trip.coast:
-			hint = ["Для очереди задержи прицел на враге","Наводи прицел на зелёные кольца ворот",
-				"Наведи прицел на флягу, чтобы забрать её","Прибереги вспышку для роя ос",
-				"Отмечай прицелом огни и кольца ворот","Отмечай ворота. У крепости жди крюк!"][trip.coast.job]
+			hint = Coast.HINTS[trip.coast.job]
 		_hint(hint)
+	elif trip.leg == 0 and trip.time < 10 and trip.coast and trip.coast.job >= Coast.PER_REGION:
+		_hint("Белые метки? Сначала наведи прицел точно на цель")
 	elif trip.leg == 0 and trip.time < 10 and (not trip.coast or trip.coast.job==0):
 		_hint("Сбивай фиолетовые заряды, чтобы зарядить солнце")
 	elif trip.trigger and trip.settling <= 0 and not trip.aimed() and trip.foes.size() and trip.leg==0 and trip.time<20:
@@ -366,7 +413,26 @@ func _hud():
 	elif ready and trip.leg == 0 and trip.time < 19:
 		_hint("Вспышка поражает всех врагов")
 	elif trip.leg > 0 and trip.time < 2.5:
+		if trip.coast and trip.coast.job in Coast.FORKS:
+			_hint(trip.coast.fork_title() + ("  •  +%d за победу"%Coast.RISK_BONUS if trip.coast.risky else "  •  Ремонт"))
+			return
 		_hint("Пиратов больше  •  Груз +%d" % (trip.cargo * Run.FREIGHT_VALUE) if trip.cargo else "Пираты приближаются")
+
+func _siege_tip() -> String:
+	if not trip.coast or trip.coast.job < Coast.PER_REGION:
+		return ""
+	for e in trip.foes:
+		if e.kind == Run.Foe.CRYSTAL and e.pair.deadline > 0:
+			return "Второй кристалл!  %.1f с" % maxf(0,e.pair.deadline-trip.journey)
+		if e.get("escape",70) < 12:
+			return "До ухода босса  %d с!  "%ceili(e.escape) + ("Пробей защиту" if e.shields else "Бей по цели")
+		if e.kind == Run.Foe.SCORPION:
+			return "Разбей обереги щита  •  Осталось %d" % e.shields if e.shields else "Щит снят! Стреляй по скорпиону"
+		if e.kind == Run.Foe.KEEP:
+			if e.shields:
+				return "Сбей обе пушки  •  Осталось %d" % e.shields
+			return "Бей в котёл!  %.1f с   •   Открытие %d" % [e.open,trip.coast.openings]
+	return ""
 
 func _hint(s: String):
 	var w := SANS.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x + 59
@@ -376,7 +442,7 @@ func _hint(s: String):
 func _camp():
 	veil()
 	text("Привал",640,77,69,GOLD,8,SERIF)
-	text("Выбери одно усиление или возьми груз до конца пути",640,148,26,PAPER,4)
+	text("Выбери одно усиление или возьми груз до конца пути" if not practice else "Пробный бой  •  Уровень всех улучшений 2",640,148,26,PAPER,4)
 	for i in 3:
 		var x := 288 + 352*i
 		var id := trip.offers[i]
@@ -393,6 +459,29 @@ func _camp():
 		zone(key,r)
 	var onward: String = Coast.TASKS[trip.coast.job] if trip.coast else "Впереди  •  "+Run.NAMES[trip.leg+1]
 	text(onward,640,664,24,PAPER,5)
+
+func _fork():
+	veil()
+	circle_button("camp",Vector2(65,57),"back")
+	text("Развилка",640,78,63,GOLD,7,SERIF)
+	text("Выбрано  •  "+Run.MODS[pending][0],640,145,24,PAPER,4)
+	for side in 2:
+		var data: Array = Coast.FORKS[trip.coast.job][side]
+		var x := 386+508*side
+		var r := Rect2(x-227,184,454,442)
+		frame(r, Color("4a2438") if side else BASE,27,GOLD if side else MINT)
+		if side == 0:
+			crew(2,Vector2(x,275+sin(timer*2)*4),161)
+		else:
+			scarlet(data[3],Vector2(x,275+sin(timer*2)*4),154)
+		text(data[0],x,377,33,GOLD if side else MINT)
+		text(data[1],x,420,22,PAPER)
+		text(data[2],x,452,22,PAPER)
+		text("+%d монет за победу"%Coast.RISK_BONUS if side else "Ремонт до %d ед."%Coast.DETOUR_HEAL,x,498,23,GOLD if side else MINT)
+		var key := "assault" if side else "detour"
+		button(key,"Рискнуть" if side else "В обход",x,564,255,66,SAIL if side else SEA,25)
+		zone(key,r)
+	text("Прочность  %d / %d"%[trip.hp,trip.max_hp],640,674,23,PAPER,4)
 
 func _pause():
 	veil()
@@ -430,14 +519,25 @@ func _story_result(won: bool):
 	var missed := trip.phase == Run.Phase.MISSED
 	var title := "Задание выполнено!" if won else "Цель не выполнена" if missed else "Рейс окончен"
 	if won and mission == Coast.Job.CORSAIR:
-		title = "Берег свободен!"
+		title = "Открыты Алые скалы!" if first_award else "Берег свободен!"
+	if won and mission == Coast.Job.KEEP:
+		title = "Крепость пала!"
 	text(title,640,108,49,GOLD,0,SERIF)
 	text(Coast.LABELS[mission],640,167,28,PAPER)
 	if won:
 		stars(Vector2(640,243),trip.stars(),88)
 		text("Финиш     •     Прочность от 60%     •     Мастерство",640,312,21,LIGHT_BLUE)
-		if first_award:
-			text("Включая %d монет за первую победу"%first_award,640,362,22,MINT)
+		if practice:
+			text(Coast.MASTERY[mission],640,362,22,LIGHT_BLUE)
+		elif first_award or trip.coast.risky:
+			var rewards := PackedStringArray()
+			if first_award:
+				rewards.append("Первая победа +%d"%first_award)
+			if trip.coast.risky:
+				rewards.append("Риск +%d"%Coast.RISK_BONUS)
+			if trip.cargo:
+				rewards.append("Груз +%d"%Run.FREIGHT_VALUE)
+			text("   •   ".join(rewards),640,362,21,MINT)
 		elif not trip.coast.mastered():
 			text(Coast.MASTERY[mission],640,362,22,LIGHT_BLUE)
 		else:
@@ -446,9 +546,13 @@ func _story_result(won: bool):
 		icon(2,Vector2(640,243),111)
 		text(Coast.TASKS[mission],640,324,24)
 		text(trip.coast.counter(),640,368,23,LIGHT_BLUE)
-	icon(0,Vector2(555,428),60)
-	text("+%d" % (trip.gold+(bonus if awarded else 0)),673,427,47,GOLD)
-	_payout()
+	if practice:
+		text("Пробный бой",640,438,33,GOLD)
+		text("Пробные бои не влияют на прогресс",640,496,23,PAPER)
+	else:
+		icon(0,Vector2(555,428),60)
+		text("+%d" % (trip.gold+(bonus if awarded else 0)),673,427,47,GOLD)
+		_payout()
 	if not ad_wait:
 		button("retry","Повторить",481,597,258,71,SEA if won else SAIL,26)
 		button("chart","К карте",799,597,258,71,SAIL if won else SEA)
@@ -471,6 +575,7 @@ func _draw():
 		Page.HELP: _help()
 		Page.SAIL: _hud()
 		Page.STOP: _camp()
+		Page.FORK: _fork()
 		Page.TALLY: _result()
 		Page.PAUSE: _pause()
 	if toast_time > 0:

@@ -5,14 +5,16 @@ signal effect(kind: String, at: Vector2, amount: int)
 
 const Coast = preload("res://scripts/coast.gd")
 enum Phase { SAILING, CAMP, DELIVERED, WRECK, MISSED }
-enum Foe { TRADER, RAIDER, SORCERER, BEE, RAM, ADMIRAL, CORSAIR }
+const Siege = preload("res://scripts/siege.gd")
+const Foe = Siege.Foe
 enum Mod { GUN, BURST, ICE, SPREAD, REPAIR, RAPID, FREIGHT }
 const NAMES := ["Янтарный берег", "Алые скалы", "Врата Солнца"]
-const HP := [0, 23, 34, 12, 72, 540, 860]
-const SPEED := [0, 159, 122, 224, 96, 93, 120]
-const RADIUS := [0, 47, 49, 42, 63, 107, 113]
-const IMPACT := [0, 12, 11, 16, 23, 0, 0]
-const COINS := [0, 3, 5, 3, 7, 45, 70]
+# Indices follow Siege.Foe. Keep legacy IDs stable across save versions.
+const HP := [0, 23, 34, 12, 72, 540, 860, 38, 78, 26, 34, 24, 21, 730, 665, 65, 83, 12]
+const SPEED := [0, 159, 122, 224, 96, 93, 120, 132, 192, 186, 128, 112, 108, 172, 172, 0, 0, 204]
+const RADIUS := [0, 47, 49, 42, 63, 107, 113, 56, 63, 47, 57, 57, 49, 108, 118, 47, 54, 36]
+const IMPACT := [0, 12, 11, 16, 23, 0, 0, 22, 0, 17, 18, 0, 0, 0, 0, 0, 0, 19]
+const COINS := [0, 3, 5, 3, 7, 45, 70, 6, 9, 5, 9, 7, 4, 82, 105, 4, 0, 0]
 const FREIGHT_VALUE := 95
 const STORM_VALUE := 180
 const SUN_MAX := 100
@@ -129,7 +131,7 @@ func _plan_leg() -> void:
 	var formations: Array = WAVES[leg].duplicate()
 	if coast:
 		coast.start_leg(leg)
-		formations = Coast.SQUADS[coast.job][leg].duplicate()
+		formations = coast.waves(leg)
 	# Keep the introductory encounter and the boss in place.
 	for i in range(1, formations.size() - 2, 2):
 		if rng.randf() < 0.5:
@@ -140,7 +142,12 @@ func _plan_leg() -> void:
 		if storm and group != "5":
 			group += ["1","2","3"][rng.randi_range(0,2)]
 		for code in group:
-			schedule.append({"at": at, "type": code.to_int()})
+			var kind := code.to_int()
+			if code == "S":
+				kind = Foe.SCORPION
+			elif code == "K":
+				kind = Foe.KEEP
+			schedule.append({"at": at, "type": kind})
 			if coast and coast.job == Coast.Job.SWARM and group.begins_with("333"):
 				at += 0.23
 			else:
@@ -152,6 +159,7 @@ func _plan_leg() -> void:
 			raid.append(3)
 		for j in raid.size():
 			schedule.append({"at": 4.0 + index * 6 + j * 0.8, "type":raid[j]})
+	Siege.plan(self)
 	schedule.sort_custom(func(a, b): return a.at < b.at)
 
 func progress() -> float:
@@ -163,9 +171,13 @@ func progress() -> float:
 		fraction = minf(fraction, time / (last + 5.7))
 	return fraction
 
-func choose(mod: int) -> void:
+func choose(mod: int, risky := false) -> void:
 	if phase != Phase.CAMP or not offers.has(mod):
 		return
+	if coast and coast.job in Coast.FORKS:
+		coast.risky = risky
+		if not risky:
+			hp = mini(max_hp,hp+Coast.DETOUR_HEAL)
 	match mod:
 		Mod.GUN: power = roundi(power * 1.4)
 		Mod.RAPID: reload *= 0.75
@@ -190,6 +202,8 @@ func _finish_leg() -> void:
 			phase = Phase.MISSED
 			return
 		phase = Phase.DELIVERED
+		if coast and coast.risky:
+			gold += Coast.RISK_BONUS
 		gold += cargo * FREIGHT_VALUE + 65 + (STORM_VALUE if storm else 0)
 		return
 	phase = Phase.CAMP
@@ -244,7 +258,7 @@ func _nearest() -> Dictionary:
 	var nearest := {}
 	var x := 1230.0
 	for e in foes:
-		if e.hp > 0 and e.p.x < x:
+		if e.hp > 0 and e.p.x < x and e.kind not in Siege.OBJECTS and not Siege.protected(e) and not e.get("sealed",false):
 			nearest = e
 			x = e.p.x
 	return nearest
@@ -366,7 +380,10 @@ func _fire() -> void:
 		dir = Vector2.RIGHT
 	# Blind fire can intercept magic, but lacks the punch of a tracked volley.
 	var damage := power if aimed() else roundi(power * 0.5)
-	shots.append({"p":src, "v":dir * 1290, "power":damage, "focused":aimed()})
+	var shot := {"p":src, "v":dir * 1290, "power":damage, "focused":aimed()}
+	if aimed() and (lock.get("sealed",false) or lock.kind == Foe.MISSILE):
+		shot.key = lock
+	shots.append(shot)
 	if Mod.SPREAD in installed:
 		for angle in [-0.16, 0.16]:
 			shots.append({"p":src, "v":dir.rotated(angle) * 1240, "power":ceili(damage * 0.5)})
@@ -397,7 +414,7 @@ func sun() -> void:
 		coast.swarm_best = maxi(coast.swarm_best,downed)
 	effect.emit("sun", muzzle(), 0)
 
-func _spawn(type: int, x := 1355.0) -> void:
+func _spawn(type: int, x := 1355.0) -> Dictionary:
 	var lane := rng.randi_range(0, 3)
 	if lane == last_lane:
 		lane = (lane + rng.randi_range(1, 3)) % 4
@@ -419,6 +436,10 @@ func _spawn(type: int, x := 1355.0) -> void:
 		caster.hold = 1180 if coast.job == Coast.Job.DEPARTURE else 1090
 		caster.cd = 0.32 if coast.job == Coast.Job.DEPARTURE else 0.65
 
+	if type >= Foe.GUARD:
+		Siege.setup(foes.back())
+	return foes.back()
+
 func _move_enemy(e: Dictionary, dt: float) -> void:
 	var type: int = e.kind
 	var boss := type in [Foe.ADMIRAL,Foe.CORSAIR]
@@ -430,6 +451,9 @@ func _move_enemy(e: Dictionary, dt: float) -> void:
 	var speed: float = SPEED[type] * (1.0 + 0.09 * leg + (0.18 if storm else 0.0))
 	if coast and coast.job >= Coast.Job.WATER:
 		speed *= 1.12 if coast.job < Coast.Job.LIGHT else 1.22
+	if type >= Foe.GUARD:
+		Siege.move(self,e,dt,delta,SPEED[type])
+		return
 	var waypoint: float = 1020 if boss else e.hold
 	if (boss or (type == Foe.SORCERER and e.casts < 2)) and prev.x < waypoint:
 		e.cd -= delta
@@ -510,16 +534,27 @@ func _change_course(e: Dictionary):
 func _hit(e: Dictionary, damage: int, cannon: bool) -> void:
 	if e.hp <= 0:
 		return
+	if Siege.protected(e) or e.get("sealed",false) or (e.kind in Siege.OBJECTS and not cannon):
+		return
+	if e.kind == Foe.GUARD and e.armor > 0:
+		e.armor = maxi(0,e.armor-damage)
+		e.hit = 0.1
+		effect.emit("shatter" if e.armor==0 else "hit",e.p,0)
+		return
 	e.hp -= damage
 	e.hit = 0.105
 	if cannon and Mod.ICE in installed:
 		e.cold = 1.4
 	if e.hp <= 0:
 		gold += COINS[e.kind]
-		defeated += 1
+		if e.kind not in Siege.OBJECTS and e.kind not in Siege.PARTS and e.kind != Foe.MISSILE:
+			defeated += 1
+		if e.kind >= Foe.GUARD:
+			Siege.broken(self,e)
 		if cannon:
 			charge = mini(SUN_MAX, charge + 6)
-		effect.emit("kill", e.p, COINS[e.kind])
+		if e.kind not in Siege.OBJECTS and COINS[e.kind] > 0:
+			effect.emit("kill", e.p, COINS[e.kind])
 	else:
 		effect.emit("hit", e.p, damage)
 		if cannon:
@@ -559,7 +594,18 @@ func _strike(s: Dictionary) -> bool:
 	for e in foes:
 		if e.hp <= 0 or s.p.distance_to(e.p) > e.r + 10:
 			continue
+		# A lock is opened by the aimed cannonball fired at this exact target.
+		# Stray shots pass through so a prisoner never blocks an interception.
+		if e.get("sealed",false):
+			if not is_same(s.get("key"),e):
+				continue
+			e.sealed = false
+			effect.emit("unlock",e.p,0)
+		if e.kind in Siege.OBJECTS and not s.get("focused",false):
+			continue
 		_hit(e, s.power, not s.has("ally"))
+		if e.kind==Foe.MISSILE and e.hp<=0 and is_same(s.get("key"),e):
+			Siege.countershot(self,e.p)
 		if not s.has("ally") and Mod.BURST in installed:
 			effect.emit("blast", e.p, 0)
 			for other in foes:
@@ -579,12 +625,19 @@ func _hook_step(dt: float):
 	if hook.windup > 0:
 		hook.windup -= dt
 		return
-	hook.p.x -= dt * 790
+	var attack: String = hook.get("attack","Крюк")
+	if attack == "Луч":
+		hook.p.x = ship().x
+		effect.emit("beam",hook.p,0)
+	else:
+		hook.p.x -= dt * (1150 if attack=="Жало" else 790)
 	if hook.p.x < ship().x + 38:
 		if not hook.get("evaded",false):
-			if coast:
+			if attack == "Жало":
+				coast.stings += 1
+			elif coast and attack == "Крюк":
 				coast.hooked += 1
-			_impact(23)
+			_impact(23 if attack=="Крюк" else 27)
 		danger = {}
 		hook = {}
 
@@ -646,13 +699,17 @@ func step(dt: float) -> void:
 			return
 		_support(dt)
 	while next < schedule.size() and time >= schedule[next].at:
-		_spawn(schedule[next].type)
+		Siege.enter(self,schedule[next])
 		next += 1
 	var escort := -1
-	for e in foes:
+	# New weapon pods and rockets start on the next tick.
+	for i in foes.size():
+		var e := foes[i]
 		if e.hp <= 0:
 			continue
 		_move_enemy(e, dt)
+		if phase != Phase.SAILING:
+			return
 		if e.kind in [Foe.ADMIRAL,Foe.CORSAIR] and e.casts in [2,4,6,8] and e.get("last_escort",0) != e.casts:
 			e.last_escort = e.casts
 			escort = Foe.RAIDER if e.casts % 4 else Foe.BEE
@@ -666,6 +723,8 @@ func step(dt: float) -> void:
 		_fire()
 	for i in range(shots.size()-1, -1, -1):
 		var s := shots[i]
+		if s.has("counter") and s.counter.hp > 0:
+			s.v = s.p.direction_to(s.counter.p)*1020
 		s.p += s.v * dt
 		if not Rect2(-20,-20,1440,770).has_point(s.p) or _strike(s):
 			shots.remove_at(i)
@@ -676,7 +735,9 @@ func step(dt: float) -> void:
 		elif e.p.x <= ship().x + 54 + e.r:
 			foes.remove_at(i)
 			e.hp = 0
-			if absf(e.p.y-ship().y) < 56+e.r:
+			if e.kind in [Foe.CAGE,Foe.CRYSTAL]:
+				effect.emit("miss",e.p,0)
+			elif absf(e.p.y-ship().y) < 56+e.r:
 				_impact(IMPACT[e.kind])
 			else:
 				effect.emit("dodge",e.p,0)

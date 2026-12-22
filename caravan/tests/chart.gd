@@ -1,6 +1,7 @@
 extends SceneTree
 # Navigate the real buttons, complete all missions on a clean save and reopen the chart.
 const Pilot = preload("res://tests/pilot.gd")
+const Coast = preload("res://scripts/coast.gd")
 const Profile = preload("res://scripts/profile.gd")
 var game
 var out := OS.get_environment("CARAVAN_CAPTURE")
@@ -38,14 +39,39 @@ func _initialize():
 	game.captain.sound = false
 	root.add_child(game)
 	await snap("title")
+	if "practice" in game.targets:
+		issues += 1
+	game.demo = true
+	await snap("demo-title")
+	await click("practice")
+	await click("job11")
+	await snap("practice")
+	await click("sail")
+	if not game.practice or game.trip.coast.job!=11 or game.trip.max_hp!=124:
+		issues += 1
+	await click("pause")
+	await click("quit")
+	await snap("trial-end")
+	if game.captain.runs or game.bonus or game.captain.wallet or "reward" in game.targets:
+		issues += 1
+	await click("chart")
+	await click("home")
+	game.demo = false
 	await click("chart")
 	await snap("map")
 	await click("job3")
 	if game.selected != 0:
 		issues += 1
+	await click("region")
+	await snap("locked")
+	if game.targets.has("sail"):
+		issues += 1
+	await click("current")
 	await click("job0")
 	game.set_process(false)
-	for job in 6:
+	for job in Coast.COUNT:
+		if job == 6:
+			await snap("new-region")
 		if game.selected != job:
 			issues += 1
 		await click("escort")
@@ -64,15 +90,35 @@ func _initialize():
 		var response_seen := false
 		var turn_seen := false
 		var damage_seen := false
+		var seen := {}
 		for frame in 10000:
 			if game.page == game.Page.STOP:
 				await snap("stop%d"%job)
 				await click("pick0")
+				if job in Coast.FORKS:
+					await snap("fork%d"%job)
+					await click("camp")
+					await click("pick0")
+					await click("detour" if job==Coast.Job.BATTERY else "assault")
 			if game.page != game.Page.SAIL: break
 			if frame%20 == 0: Pilot.direct(r)
 			game._process(1.0/60)
 			if frame in [247,737,1300]:
 				await snap("level%d-%d"%[job+1,frame])
+			if job>=6:
+				for unit in r.foes:
+					if unit.p.x < 1040 and unit.kind >= 7 and not seen.has(unit.kind):
+						seen[unit.kind] = true
+						await snap("foe%d"%unit.kind)
+				if r.coast.openings>0 and not seen.has("core"):
+					seen.core = true
+					await snap("core")
+				if not r.hook.is_empty() and not hook_seen:
+					hook_seen = true
+					await snap("attack%d"%job)
+				if game._siege_tip().begins_with("Второй") and not seen.has("link"):
+					seen.link = true
+					await snap("link")
 			if r.loss_time > 0.8 and not damage_seen:
 				damage_seen = true
 				await snap("hurt%d"%job)
@@ -95,9 +141,18 @@ func _initialize():
 			printerr("Mission ",job," stars ",r.stars()," HP ",r.hp)
 		await snap("result%d"%job)
 		await click("chart")
-	if Profile.new(path).total_stars() != 18:
+	if Profile.new(path).total_stars() != 3*Coast.COUNT:
 		issues += 1
 	await snap("cleared")
+	for k in [10,11,6]:
+		await click("job%d"%k)
+		if game.selected != k:
+			issues += 1
+	await click("region")
+	await snap("coast-cleared")
+	await click("region")
+	if game.selected != Coast.COUNT-1:
+		issues += 1
 	for suffix in ["",".bak"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))
 	game.queue_free()
