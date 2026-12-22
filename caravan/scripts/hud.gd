@@ -1,4 +1,4 @@
-extends "res://scripts/paint.gd"
+extends "res://scripts/panels.gd"
 
 const Profile = preload("res://scripts/profile.gd")
 const SAIL := Color("f5ac30")
@@ -12,6 +12,7 @@ const STOPS := [Vector2(165,399), Vector2(342,251), Vector2(537,403),
 		Vector2(727,200), Vector2(910,393), Vector2(1100,223)]
 const CRAGS := [Vector2(146,410), Vector2(322,229), Vector2(532,392),
 	Vector2(773,211), Vector2(949,404), Vector2(1122,199)]
+const ACTION_ART := {"chart":Badge.MAP,"start":Badge.HELM,"yard":Badge.ANVIL,"sail":Badge.SWORDS}
 enum Page { HOME, HELP, SAIL, STOP, PAUSE, TALLY, YARD, CONFIRM, CHART, ESCORT, FORK }
 var selected := 0
 var first_award := 0
@@ -40,65 +41,42 @@ func zone(action: String, rect: Rect2):
 
 func button(action: String, title: String, x: float, y: float, width: float, h := 76.0, bg := SEA, px := 29):
 	var rect := Rect2(x-width/2,y-h/2,width,h)
-	zone(action, rect.grow(3))
+	var with_icon := action in ACTION_ART and (page == Page.HOME or action == "sail")
+	var touch := rect.grow(3)
+	if with_icon:
+		touch = touch.grow_side(SIDE_LEFT,h*.52-9)
+	zone(action,touch)
 	var down := pressed.values().has(action)
 	var bright := bg == SAIL
-	var border := Color("ffe692") if bright else Color("f0b857")
-	var face := bg.lightened(0.13) if down else bg
+	var style := Finish.AMBER if bright else Finish.LAGOON if bg == SEA else Finish.NAVY
 	if down:
 		rect.position.y += 4
 		y += 4
-	box(Rect2(rect.position+Vector2(0,6),rect.size).grow(2),DARK,22)
-	box(Rect2(rect.position+Vector2(0,5),rect.size),Color("ad4a17") if bright else Color("153051"),21)
-	box(rect.grow(2),DARK,23)
-	box(rect,face,22,border,3)
-	box(Rect2(rect.position+Vector2(6,5),Vector2(width-12, h*.44)),Color(1,1,1,.12),17)
-	box(rect.grow(-7), Color.TRANSPARENT,16,Color(1,1,.8,.24),1)
-	if bright and width > 230:
-		for d in [-1,1]:
-			jewel(Vector2(x+d*(width/2-26),y),6,Color("ae541a"))
-	text(title,x,y-1,px,Color("482124") if bright else PAPER,0 if bright else 3)
+	var tone := Color("988d93") if bg == LIGHT_INK else Color.WHITE
+	if not down:
+		trim(Rect2(rect.position+Vector2(0,5),rect.size),style,Color("200e17ca"))
+	trim(rect,style,tone * (0.79 if down else 1.0))
+	var inset := h*(0.62 if style != Finish.NAVY else 0.53)
+	if with_icon:
+		var at := Vector2(rect.position.x+9,y)
+		badge(ACTION_ART[action],at,h*1.04)
+		x += 8
+	px = fitted(title,px,width-inset*2-(16 if with_icon else 0))
+	text(title,x,y-1,px,Color("482124") if bright else PAPER,0 if bright else 4)
 
-func circle_button(key: String, at: Vector2, symbol: String):
-	var x := at.x
-	var y := at.y
+func circle_button(key: String, at: Vector2, symbol: Badge):
 	zone(key,Rect2(at-Vector2(39,39),Vector2(78,78)))
-	draw_circle(at+Vector2(0,4),33,DARK)
-	draw_circle(at,33,GOLD)
-	draw_circle(at,30,TEAL if pressed.values().has(key) else BASE)
-	match symbol:
-		"pause":
-			for i in [-1,1]:
-				box(Rect2(x+8*i-4,y-13,8,26),PAPER,2)
-		"back":
-			draw_polyline(PackedVector2Array([at+Vector2(5,-13),at-Vector2(9,0),at+Vector2(5,13)]),PAPER,6,true)
-		"audio","mute":
-			draw_colored_polygon(PackedVector2Array([at+Vector2(-16,-5),at+Vector2(-10,-5),
-				at+Vector2(-2,-13),at+Vector2(-2,13),at+Vector2(-10,5),at+Vector2(-16,5)]),PAPER)
-			if symbol=="mute":
-				for i in [-1,1]:
-					draw_line(at+Vector2(5,i*6),at+Vector2(16,-i*6),RED,3,true)
-			else:
-				for r in [9,16]:
-					draw_arc(at,r,-.86,.86,12,PAPER,3,true)
-		"tune","off":
-			draw_line(at+Vector2(-8,8),at+Vector2(-8,-11),PAPER,4,true)
-			draw_line(at+Vector2(-9,-9),at+Vector2(12,-13),PAPER,6,true)
-			draw_line(at+Vector2(10,-12),at+Vector2(10,5),PAPER,4,true)
-			draw_circle(at+Vector2(-12,10),6,PAPER)
-			draw_circle(at+Vector2(6,7),6,PAPER)
-			if symbol == "off":
-				draw_line(at+Vector2(-16,17),at+Vector2(16,-17),RED,4,true)
-		_: text(symbol,x,y,34)
+	var down := pressed.values().has(key)
+	badge(symbol,at+Vector2(0,3 if down else 0),65 if down else 72)
 
 func _wallet(x: float, y: float, amount: int):
-	box(Rect2(x-75,y-24,150,48),BASE,24,Color("e5a84f"),2)
-	icon(0,Vector2(x-55,y),51)
-	text(str(amount),x+14,y,24 if amount < 100000 else 19,GOLD)
+	trim(Rect2(x-84,y-27,175,54),Finish.PLAQUE)
+	icon(0,Vector2(x-62,y),54)
+	text(str(amount),x+9,y,fitted(str(amount),24,103),GOLD)
 
 func _settings(x: float,y: float):
-	circle_button("music", Vector2(x,y),"tune" if captain.music else "off")
-	circle_button("audio", Vector2(x+86,y),"audio" if captain.sound else "mute")
+	circle_button("music", Vector2(x,y),Badge.MUSIC if captain.music else Badge.SILENCE)
+	circle_button("audio", Vector2(x+86,y),Badge.SOUND if captain.sound else Badge.MUTE)
 
 func _logo():
 	var x := 267.0
@@ -123,44 +101,46 @@ func _home():
 	var x := 267.0
 	_logo()
 	button("chart","Кампания",x,472,368,80,SAIL,34)
-	button("start","Рейс в бурю" if storm else "Большой рейс",x,568,324,67,SEA,27)
-	button("yard","Верфь",x,653,256,61,BASE,26)
+	button("start","Рейс в бурю" if storm else "Большой рейс",x,568,338,70,SEA,27)
+	button("yard","Верфь",x,653,275,65,BASE,26)
 	_settings(64,58)
-	circle_button("help",Vector2(236,58),"?")
+	circle_button("help",Vector2(236,58),Badge.HELP)
 	_wallet(1160,54,captain.wallet)
 	if demo:
 		button("practice","Проба 0.3",1130,136,208,60,BASE,24)
 	if captain.wins:
 		button("difficulty","Обычный рейс" if storm else "Буря  +180",464,56,238,60,BASE,22)
 	if captain.runs:
-		box(Rect2(881,643,357,47),Color("14233ad9"),23)
-		text("Доставок  %d    •    Рекорд  %d" % [captain.wins,captain.best],1059,666,21,PAPER)
+		trim(Rect2(865,638,389,57),Finish.PLAQUE)
+		var line := "Доставок  %d    •    Рекорд  %d" % [captain.wins,captain.best]
+		text(line,1059,666,fitted(line,21,315),PAPER)
 
 func _marker(at: Vector2, i: int, unlocked: bool):
 	var focus := i == selected
-	var r := 42.0 if focus else 33.0
-	var center := at
+	var boss := i in [Coast.Job.CORSAIR,Coast.Job.STING,Coast.Job.KEEP]
+	var key := "job%d"%i
+	var down := pressed.values().has(key)
+	var size := (117.0 if boss else 103.0) + (15.0 if focus else 0.0)
+	var pos := at + Vector2(0,3 if down else 0)
+	var diameter := size - (6 if down else 0)
+	var tint := Color.WHITE if unlocked else Color("a8a5ba")
+	medallion(i,pos+Vector2(0,5),diameter+5,Color("1d142be0"))
 	if focus:
-		draw_circle(at,56+sin(timer*4)*4,Color("fff1a074"))
-		draw_arc(at,51+sin(timer*4)*3,0,TAU,54,PAPER,3,true)
-		var pin := at + Vector2(0,-71+sin(3*timer)*4)
-		jewel(pin,13,DARK)
-		jewel(pin,10,GOLD)
-	draw_circle(center+Vector2(0,5),r+4,DARK)
-	draw_circle(center,r+3,DARK)
-	draw_circle(center,r,GOLD if unlocked else Color("b1b3ac"))
-	draw_circle(center,r-4,Color("b7442e") if i in [Coast.Job.CORSAIR,Coast.Job.STING,Coast.Job.KEEP] and unlocked else TEAL if unlocked else BASE)
-	draw_arc(center,r-8,PI,TAU,32,Color("ffeaaf62"),3,true)
-	if unlocked:
-		text(str(i+1),at.x,at.y,33 if focus else 26,PAPER,4)
-	else:
-		draw_arc(at+Vector2(0,-4),9,PI,TAU,18,Color("c5c6bb"),4,true)
-		box(Rect2(at+Vector2(-13,-5),Vector2(26,20)),Color("c5c6bb"),4)
-		draw_circle(at+Vector2(0,4),3,BASE)
-	if not practice and (captain.stars[i] or focus):
-		box(Rect2(center+Vector2(-49,31),Vector2(98,36)),DARK,18,GOLD,2)
-		stars(center+Vector2(0,49),captain.stars[i],29)
-	zone("job%d"%i,Rect2(at-Vector2(56,56),Vector2(112,122)))
+		draw_circle(pos,diameter*.5+7+3*sin(timer*4),Color("fff9af99"),true,-1,true)
+		draw_arc(pos,diameter*.5+3,0,TAU,64,PAPER,4,true)
+	medallion(i,pos,diameter,tint)
+	var num := pos + Vector2(-.37,-.34)*diameter
+	badge(Badge.DIAL,num,45)
+	text(str(i+1),num.x,num.y,22 if i<9 else 20,PAPER,2)
+	if focus and unlocked:
+		badge(Badge.ARROW,pos+Vector2(0,-diameter*.5-19+sin(timer*4)*4),42)
+	if not unlocked:
+		badge(Badge.LOCK,pos+Vector2(.33,.31)*diameter,46)
+	elif not practice and (captain.stars[i] or focus):
+		var star_pos := pos+Vector2(0,diameter*.44)
+		trim(Rect2(star_pos-Vector2(66,19),Vector2(132,47)),Finish.RIBBON)
+		stars(star_pos+Vector2(0,1),captain.stars[i],31)
+	zone(key,Rect2(at-Vector2(72,73),Vector2(144,157)))
 
 func chart_limit() -> int:
 	return Coast.COUNT-1 if practice else captain.unlocked()
@@ -178,7 +158,7 @@ func _chart():
 	var pos: Array[Vector2] = []
 	for v in (CRAGS if region else STOPS):
 		var at: Vector2 = bounds().position+v*get_viewport_rect().size/Vector2(1280,720)
-		pos.append(Vector2(at.x,clampf(at.y,198,414)))
+		pos.append(Vector2(at.x,clampf(at.y,222,402)))
 	for i in range(1,pos.size()):
 		var a := pos[i-1]
 		var b := pos[i]
@@ -186,34 +166,35 @@ func _chart():
 		for j in range(1,n):
 			var t := float(j)/n
 			var dot := a.lerp(b,t)+Vector2(0,29*sin(PI*t))
-			draw_circle(dot,6,Color("422330da"))
-			draw_circle(dot,4,GOLD if first+i<=open else Color("e6c6a9"))
+			draw_circle(dot,5.5,Color("422330da"),true,-1,true)
+			draw_circle(dot,3.8,GOLD if first+i<=open else Color("decbb9"),true,-1,true)
 	for i in pos.size():
 		_marker(pos[i],first+i,first+i<=open)
-	circle_button("home",Vector2(65,57),"back")
+	circle_button("home",Vector2(65,57),Badge.BACK)
 	_wallet(1150,55,captain.wallet)
-	frame(Rect2(373,17,534,83),BASE,38)
-	text(Coast.REGIONS[region],573,56,40,PAPER,0,SERIF)
+	panel(Rect2(352,14,576,87),Finish.PLAQUE)
+	text(Coast.REGIONS[region],573,56,38,PAPER,0,SERIF)
 	if practice:
-		text("Выбери задание",233,57,23,PAPER,5)
+		trim(Rect2(124,29,227,56),Finish.NAVY)
+		text("Выбери задание",237,57,19,PAPER,4)
 	elif region == 0:
 		button("region","Алые скалы  ›",239,56,225,59,BASE,21)
 	else:
-		button("region","‹  Янтарный берег",239,56,225,59,BASE,21)
+		button("region","‹ Янтарный берег",239,56,225,59,BASE,21)
 	if practice:
 		text("ПРОБА",815,57,26,GOLD)
 	else:
-		gear(5,Vector2(774,57),40)
+		badge(Badge.STAR,Vector2(769,57),39)
 		text("%d / %d"%[captain.total_stars(),Coast.COUNT*3],834,57,21,GOLD)
 	var award: int = Coast.FIRST_CLEAR[selected]
-	frame(Rect2(49,505,1182,185),BASE,27)
+	panel(Rect2(40,501,1200,195))
 	text(Coast.LABELS[selected],335,546,34,GOLD)
-	text(Coast.TASKS[selected],335,599,24)
+	text(Coast.TASKS[selected],335,599,fitted(Coast.TASKS[selected],24,501))
 	var special: String = Coast.MASTERY[selected]
-	gear(5,Vector2(335-SANS.get_string_size(special,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x*.5-18,649),26)
+	badge(Badge.STAR,Vector2(335-SANS.get_string_size(special,HORIZONTAL_ALIGNMENT_LEFT,-1,20).x*.5-12,649),26)
 	text(special,346,649,20,LIGHT_BLUE)
 	var r := Rect2(611,529,286,136)
-	box(r,TEAL if pressed.values().has("escort") else LIGHT_INK,19,LIGHT_BLUE,2)
+	trim(r,Finish.INK_PANEL if pressed.values().has("escort") else Finish.JADE_PANEL)
 	var wing := trial_wing if practice else captain.wing
 	crew(wing,Vector2(675,594+sin(timer*2.7)*3),111)
 	text(Coast.CREW[wing],799,573,23,PAPER)
@@ -234,14 +215,14 @@ func _chart():
 func _escort():
 	draw_texture_rect(SCARLET if selected>=Coast.PER_REGION else CHART,bounds(),false)
 	veil()
-	circle_button("chart",Vector2(65,57),"back")
+	circle_button("chart",Vector2(65,57),Badge.BACK)
 	text("Корабль сопровождения",640,76,57,GOLD,7,SERIF)
 	text("Выбери помощника на этот рейс",640,138,25,PAPER,4)
 	for i in 3:
 		var x := 264+376*i
 		var active := i == (trial_wing if practice else captain.wing)
 		var rect := Rect2(x-173,188,346,455)
-		frame(rect,Color("114354") if active else BASE,24,GOLD if active else LIGHT_BLUE)
+		panel(rect,Finish.JADE_PANEL if active else Finish.INK_PANEL)
 		crew(i,Vector2(x,304+sin(timer*2+i)*5),196)
 		text(Coast.CREW[i],x,432,32,GOLD)
 		var lines: Array = Coast.PERKS[i]
@@ -258,19 +239,19 @@ func _workshop():
 	background(COVER)
 	veil()
 	_wallet(1150,53,captain.wallet)
-	circle_button("home",Vector2(68,58),"back")
+	circle_button("home",Vector2(68,58),Badge.BACK)
 	text("Верфь",640,76,71,GOLD,8,SERIF)
 	text("Улучшения остаются после каждого рейса",640,148,25,PAPER,4)
 	for i in 3:
 		var part: Array = Profile.PARTS[i]
 		var rank: int = captain.levels[i]
 		var x := 281 + i * 359
-		frame(Rect2(x-162,199,324,418))
+		panel(Rect2(x-162,199,324,418))
 		icon(part[2], Vector2(x,294),141)
 		text(part[0],x,401,32,GOLD)
 		text(part[1],x,449,22)
 		for j in 5:
-			jewel(Vector2(x-68+j*34,494),10,GOLD if j < rank else LIGHT_INK)
+			badge(Badge.STAR,Vector2(x-68+j*34,494),29,Color.WHITE if j < rank else EMPTY_STAR)
 		if rank < Profile.LIMIT:
 			var price: int = Profile.COSTS[rank]
 			button("upgrade%d"%i,"   "+str(price),x,555,218,65,SAIL if captain.wallet >= price else LIGHT_INK,26)
@@ -280,7 +261,7 @@ func _workshop():
 	if page == Page.CONFIRM:
 		veil()
 		targets.clear()
-		frame(Rect2(326,159,628,402))
+		panel(Rect2(326,159,628,402))
 		var price: int = Profile.COSTS[captain.levels[pending]]
 		text("Улучшить корабль?",640,230,46,GOLD,0,SERIF)
 		text(Profile.PARTS[pending][0]+"   •   "+Profile.PARTS[pending][1],640,302,26)
@@ -291,7 +272,7 @@ func _workshop():
 func _help():
 	background(COVER)
 	veil()
-	frame(Rect2(194,64,892,594))
+	panel(Rect2(194,64,892,594))
 	text("Алые скалы" if scarlet_help else "Как играть",640,132,52,GOLD,0,SERIF)
 	var guides := [
 		[1,"Коснись врага или задержи на нём прицел.","Золотой прицел даёт очередь. После рывка целься снова."],
@@ -323,7 +304,7 @@ func _response():
 		var centre := rect.get_center()
 		var danger_name: String = "МИНА" if trip.hook.is_empty() else trip.hook.get("attack","Крюк").to_upper()
 		var fraction := clampf(trip.remaining / trip.window,0,1)
-		frame(rect,Color("ae3226") if ready else TEAL,24,tone)
+		panel(rect,Finish.DANGER if ready else Finish.JADE_PANEL)
 		text(danger_name if ready else "МАНЁВР",centre.x,centre.y-34,18,tone,2)
 		text("УВОРОТ" if ready else "УСПЕЛИ!",centre.x,centre.y-1,33,PAPER,4)
 		for d in [-1,1]:
@@ -333,14 +314,14 @@ func _response():
 		meter(Rect2(rect.position.x+22,centre.y+25,rect.size.x-44,18),fraction if ready else 1.0,tone)
 		return
 	if trip.coast:
-		box(Rect2(53,615,248,61),Color("132437eb"),27,GOLD,2)
+		trim(Rect2(48,609,258,73),Finish.NAVY)
 		crew(trip.wing,Vector2(92,642),65)
 		text(Coast.CREW[trip.wing],201,635,19)
 		var cycle: float = [1.48,16,10][trip.wing]
 		meter(Rect2(136,651,129,15),1.0-trip.wing_timer/cycle,MINT)
 
 func _hud():
-	box(Rect2(49,31,255,52),BASE,25,GOLD,2)
+	trim(Rect2(46,27,269,60),Finish.NAVY)
 	icon(3,Vector2(64,60),77)
 	var hp_fraction := float(trip.hp)/trip.max_hp
 	var tone := RED if hp_fraction <= 0.3 else GOLD if hp_fraction < 0.6 else Color("21c994")
@@ -353,7 +334,7 @@ func _hud():
 			draw_rect(Rect2(104+186*hp_fraction,43,w,28),Color("ff693d"))
 		text("−%d" % trip.lost_hp,352,56,30,Color(PAPER,minf(1,trip.loss_time*4)),7,SANS,Color("921b24"))
 	text("%d / %d" % [trip.hp,trip.max_hp],196,56,22,PAPER,4)
-	box(Rect2(409,24,462,64),Color("19233bea"),25,Color("ffde89"),2)
+	trim(Rect2(395,17,490,75),Finish.PLAQUE)
 	text("%d / %d   •   %s"%[trip.leg+1,trip.legs(),trip.title()],640,45,24)
 	var span := 414.0/trip.legs()
 	for i in trip.legs():
@@ -363,16 +344,16 @@ func _hud():
 		if f > 0.01:
 			box(Rect2(x,68,(span-14)*f,7),GOLD,4)
 	if practice:
-		box(Rect2(957,31,168,48),BASE,24,GOLD,2)
+		trim(Rect2(944,28,194,54),Finish.NAVY)
 		text("Проба • ур. 2",1041,55,20,GOLD)
 	else:
 		_wallet(1044,55,trip.gold)
-	circle_button("pause", Vector2(1197,56),"pause")
+	circle_button("pause", Vector2(1197,56),Badge.PAUSE)
 	_response()
 	var ready := trip.charge == Run.SUN_MAX
 	zone("sun",Rect2(SUN_BUTTON - Vector2(69,69),Vector2(138,138)))
-	draw_circle(SUN_BUTTON,64,DARK)
-	draw_arc(SUN_BUTTON,56,-PI/2,-PI/2+TAU*(trip.charge/100.0),60,GOLD if ready else MINT,8,true)
+	badge(Badge.DIAL,SUN_BUTTON,140)
+	draw_arc(SUN_BUTTON,51,-PI/2,-PI/2+TAU*(trip.charge/100.0),60,GOLD if ready else MINT,8,true)
 	icon(7,SUN_BUTTON,95+7*sin(timer*5) if ready else 81,Color.WHITE if ready else Color("a29992"))
 	if not ready:
 		text("%d%%"%trip.charge,SUN_BUTTON.x,SUN_BUTTON.y,26,PAPER,7)
@@ -381,15 +362,18 @@ func _hud():
 	for e in trip.foes:
 		if e.kind in Run.Siege.BOSSES:
 			boss = true
-			meter(Rect2(425,107,430,33),float(e.hp)/e.max,Color("d14762"))
+			trim(Rect2(395,96,490,52),Finish.NAVY)
+			meter(Rect2(428,105,429,34),float(e.hp)/e.max,Color("cf3b56"))
+			if trip.coast:
+				medallion(trip.coast.job,Vector2(411,122),61)
 			var title: String = Run.Siege.TITLES[e.kind]
 			var line := "%s  •  %d"%[title,e.hp]
 			if e.has("escape"):
 				line += "  •  %d с"%ceili(e.escape)
-			text(line,640,123,20,RED.lightened(.5) if e.get("escape",70)<12 else PAPER,4)
+			text(line,645,122,fitted(line,20,398),RED.lightened(.5) if e.get("escape",70)<12 else PAPER,4)
 	if trip.coast and not boss:
 		var done: bool = trip.coast.mastered() if trip.coast.job in [0,3,5,8,11] else trip.coast.success()
-		box(Rect2(497,98,286,43),Color("152440e8"),21)
+		trim(Rect2(484,95,312,48),Finish.NAVY)
 		text(trip.coast.counter(),640,119,21,MINT if done else GOLD,2)
 	var encounter := _siege_tip()
 	if trip.can_dodge():
@@ -436,8 +420,9 @@ func _siege_tip() -> String:
 
 func _hint(s: String):
 	var w := SANS.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x + 59
-	box(Rect2(640-w*.5,624,w,56),Color("122435ea"),25,Color("ffc671"),2)
-	text(s,640,651,22)
+	w = minf(w+18,752.0)
+	trim(Rect2(640-w*.5,622,w,59),Finish.PLAQUE)
+	text(s,640,651,fitted(s,22,w-72))
 
 func _camp():
 	veil()
@@ -450,7 +435,7 @@ func _camp():
 		var r := Rect2(x-156,202,312,406)
 		var rich := id == Run.Mod.FREIGHT
 		var key := "pick%d"%i
-		frame(r, Color("543042") if rich else BASE,24,GOLD if rich else Color("7de0ce"))
+		panel(r,Finish.JADE_PANEL if rich else Finish.INK_PANEL)
 		icon(m[2],Vector2(x,302+4*sin(phase_time*3+i)),142)
 		text(m[0],x,406,29,GOLD if rich else MINT)
 		text(m[1].split("\n")[0],x,457,22)
@@ -462,14 +447,14 @@ func _camp():
 
 func _fork():
 	veil()
-	circle_button("camp",Vector2(65,57),"back")
+	circle_button("camp",Vector2(65,57),Badge.BACK)
 	text("Развилка",640,78,63,GOLD,7,SERIF)
 	text("Выбрано  •  "+Run.MODS[pending][0],640,145,24,PAPER,4)
 	for side in 2:
 		var data: Array = Coast.FORKS[trip.coast.job][side]
 		var x := 386+508*side
 		var r := Rect2(x-227,184,454,442)
-		frame(r, Color("4a2438") if side else BASE,27,GOLD if side else MINT)
+		panel(r,Finish.INK_PANEL if side else Finish.JADE_PANEL)
 		if side == 0:
 			crew(2,Vector2(x,275+sin(timer*2)*4),161)
 		else:
@@ -485,7 +470,7 @@ func _fork():
 
 func _pause():
 	veil()
-	frame(Rect2(387,114,506,499))
+	panel(Rect2(387,114,506,499))
 	text("Пауза",640,190,57,GOLD,0,SERIF)
 	_settings(597,291)
 	button("resume","Продолжить",640,407,358,79,SAIL)
@@ -494,7 +479,7 @@ func _pause():
 func _result():
 	veil()
 	var won := trip.phase == Run.Phase.DELIVERED
-	frame(Rect2(291,50,698,621))
+	panel(Rect2(291,50,698,621))
 	if trip.coast:
 		_story_result(won)
 		return
@@ -525,8 +510,15 @@ func _story_result(won: bool):
 	text(title,640,108,49,GOLD,0,SERIF)
 	text(Coast.LABELS[mission],640,167,28,PAPER)
 	if won:
-		stars(Vector2(640,243),trip.stars(),88)
-		text("Финиш     •     Прочность от 60%     •     Мастерство",640,312,21,LIGHT_BLUE)
+		var mask := trip.stars()
+		var criteria := ["Финиш","Прочность от 60%","Мастерство"]
+		for i in 3:
+			var x := 640+(i-1)*207
+			var earned := bool(mask & (1<<i))
+			var pulse := clampf((phase_time-i*.12)*3,0,1)
+			var size := 88.0+sin(pulse*PI)*11 if earned else 72.0
+			badge(Badge.STAR,Vector2(x,242),size,Color.WHITE if earned else EMPTY_STAR)
+			text(criteria[i],x,312,20,MINT if earned else LIGHT_BLUE)
 		if practice:
 			text(Coast.MASTERY[mission],640,362,22,LIGHT_BLUE)
 		elif first_award or trip.coast.risky:
@@ -580,5 +572,5 @@ func _draw():
 		Page.PAUSE: _pause()
 	if toast_time > 0:
 		var w := SANS.get_string_size(toast,HORIZONTAL_ALIGNMENT_LEFT,-1,23).x+51
-		box(Rect2(640-w/2,648,w,60),DARK,22,GOLD,2)
+		trim(Rect2(640-w/2-14,648,w+28,60),Finish.PLAQUE)
 		text(toast,640,677,23)

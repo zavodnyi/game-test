@@ -83,8 +83,8 @@ func career(wing: int, seed_id: int, video: bool):
 			profile.complete(gold,win)
 			if video:
 				profile.wallet += gold/2
-			print("career,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d" % [int(video),wing,seed_id,
-				job+1,attempt+1,int(win),profile.levels[0],profile.levels[1],profile.levels[2],gold,profile.wallet])
+			print("career,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d" % [int(video),wing,seed_id,
+				job+1,attempt+1,int(win),profile.levels[0],profile.levels[1],profile.levels[2],gold,profile.wallet,roundi(r.journey)])
 			while profile.buy([1,0,2][upgrades%3]):
 				upgrades += 1
 			if win:
@@ -96,7 +96,7 @@ func _initialize():
 	var args := OS.get_cmdline_user_args()
 	var first := Coast.PER_REGION if args.has("scarlet") else 0
 	if args.has("career"):
-		print("format,bonus,wing,seed,mission,attempt,win,hull,gun,gem,gold,wallet_before_shop")
+		print("format,bonus,wing,seed,mission,attempt,win,hull,gun,gem,gold,wallet_before_shop,seconds")
 		for video in [false,true]:
 			for wing in Coast.CREW.size():
 				for i in range(1,9):

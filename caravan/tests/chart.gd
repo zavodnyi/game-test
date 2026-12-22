@@ -7,11 +7,33 @@ var game
 var out := OS.get_environment("CARAVAN_CAPTURE")
 var issues := 0
 
+func check_touches():
+	# A badge hanging off the left edge of an action is also part of the button.
+	for key in game.targets:
+		var rect: Rect2 = game.targets[key]
+		if not game.bounds().encloses(rect):
+			printerr("Target outside screen: ",key)
+			issues += 1
+		for other in game.targets:
+			if key < other and rect.intersects(game.targets[other]):
+				printerr("Overlapping targets: ",key," ",other)
+				issues += 1
+	if game.page == game.Page.HOME and game._button_at(Vector2(68,472)) != "chart":
+		issues += 1
+	if game.page == game.Page.CHART:
+		if "sail" in game.targets and game._button_at(Vector2(916,626)) != "sail":
+			issues += 1
+		for j in Coast.PER_REGION:
+			var id := int(game.selected / Coast.PER_REGION)*Coast.PER_REGION+j
+			if not game.targets.has("job%d"%id):
+				issues += 1
+
 func snap(name: String):
 	game.queue_redraw()
 	game.sea.queue_redraw()
 	await process_frame
 	await RenderingServer.frame_post_draw
+	check_touches()
 	if out != "" and root.get_texture().get_image().save_png(out.path_join(name+".png")) != OK:
 		issues += 1
 	print(name,"  ",game.page)

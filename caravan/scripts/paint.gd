@@ -66,12 +66,6 @@ func box(rect: Rect2, fill: Color, radius := 16, stroke := Color.TRANSPARENT, bo
 		styles[key] = style
 	draw_style_box(styles[key], rect)
 
-func frame(r: Rect2, fill := BASE, radius := 26, outline := Color("f9ba52")):
-	box(Rect2(r.position + Vector2(0,5),r.size).grow(3), DARK, radius+2)
-	box(r.grow(2), DARK, radius+1)
-	box(r, fill, radius, outline, 3)
-	box(r.grow(-8), Color.TRANSPARENT, radius-6, Color("fbd7913a"), 1)
-
 func jewel(at: Vector2, radius: float, fill := GOLD):
 	if radius < 1.0:
 		return
@@ -116,12 +110,6 @@ func crew(id: int, at: Vector2, width: float, angle := 0.0, tint := Color.WHITE)
 
 func gear(id: int, at: Vector2, width: float, angle := 0.0, tint := Color.WHITE):
 	_sprite(ROCKS,GEAR_RECTS[id],at,width,angle,tint)
-
-func stars(center: Vector2, mask: int, size: float):
-	for i in 3:
-		var at := center + Vector2((i-1)*size*1.04,-size*.12 if i==1 else 0)
-		var gold := bool(mask & (1<<i))
-		gear(5,at,size,0.0,Color.WHITE if gold else Color("624f60"))
 
 func scarlet(id: int, at: Vector2, width: float, angle := 0.0, tint := Color.WHITE):
 	if id < 6:
