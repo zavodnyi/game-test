@@ -72,6 +72,8 @@ func _initialize():
 	await snap("arsenal")
 	await click("dock_back")
 	await click("practice")
+	await click("index")
+	await click("map_3")
 	await click("job11")
 	await snap("practice")
 	await click("sail")
@@ -130,7 +132,7 @@ func _initialize():
 		var turn_seen := false
 		var damage_seen := false
 		var seen := {}
-		for frame in 22400:
+		for frame in 25200:
 			if game.page == game.Page.STOP:
 				await snap("stop%d"%job)
 				await click("pick0")
@@ -185,9 +187,10 @@ func _initialize():
 	await snap("perfect-trials")
 	await click("previous")
 	await snap("perfect-commissions")
-	await click("previous")
+	await click("index")
+	await click("map_3")
 	await snap("cleared")
-	for k in [10,11,6]:
+	for k in [10,11,30]:
 		await click("job%d"%k)
 		if game.selected != k:
 			issues += 1

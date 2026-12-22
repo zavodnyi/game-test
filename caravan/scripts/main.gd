@@ -61,7 +61,7 @@ func _go(next: Page):
 		elif trip.place() in [Coast.Place.HIVE,Coast.Place.FORT]:
 			track = 2
 		elif trip.place() >= Coast.Place.AQUEDUCT:
-			track = 4 if trip.place() in [Coast.Place.SHRINE,Coast.Place.FOUNDRY] else 3
+			track = 4 if trip.place() in [Coast.Place.SHRINE,Coast.Place.FOUNDRY,Coast.Place.VOLCANO] else 3
 		mixer.theme(track)
 	elif page in [Page.CHART,Page.HOME]:
 		mixer.theme(0)
@@ -92,7 +92,7 @@ func _notification(what: int):
 		NOTIFICATION_WM_GO_BACK_REQUEST:
 			_back()
 
-func _begin(route_seed := 0, mission := -1, restore := false, contract := -1):
+func _begin(route_seed := 0, mission := -1, restore := false, contract := -1, endless := false):
 	if practice:
 		if not demo or mission < 0 or mission >= Coast.COUNT:
 			return
@@ -104,12 +104,12 @@ func _begin(route_seed := 0, mission := -1, restore := false, contract := -1):
 	var look := _current_look()
 	trip = Run.new([2,2,2] if practice else captain.levels,route_seed,storm,mission,
 		trial_wing if practice else captain.wing,
-		trial_gun if practice else captain.gun, captain.traits[trial_gun if practice else captain.gun],look[0],contract,Orders.today() if contract>=0 else -1)
+		trial_gun if practice else captain.gun, captain.traits[trial_gun if practice else captain.gun],look[0],contract,Orders.today() if contract>=0 else -1,endless)
 	trip.flag=look[1]
 	trip.wake=look[2]
 	trip.found_relics=0 if practice else captain.relics
 	if restore:
-		Mooring.restore(trip,captain.camp)
+		Mooring.restore(trip,captain.camp,captain.levels)
 	trip.effect.connect(_cue)
 	sea.start(trip)
 	accumulator = 0
@@ -134,7 +134,7 @@ func _choose(risk := false):
 
 func _cue(kind: String, _at: Vector2, _amount: int):
 	match kind:
-		"counter","parry": mixer.cue("pickup")
+		"counter","parry","mirror","fracture": mixer.cue("pickup")
 		"dodge": mixer.cue("gate")
 		"pair","free": mixer.cue("rescue")
 		"ore","link": mixer.cue("pickup")
@@ -152,6 +152,14 @@ func _finish(abandon := false):
 		_go(Page.TALLY)
 		mixer.cue("win" if victory else "loss")
 		return
+	if trip.endless:
+		bonus=0
+		trip.gold=0
+		captain.high_score=maxi(captain.high_score,trip.score)
+		_save()
+		_go(Page.TALLY)
+		mixer.cue("loss")
+		return
 	var old := Style.unlocks(captain)
 	if trip.order>=0:
 		bonus = 0
@@ -165,15 +173,9 @@ func _finish(abandon := false):
 	var news := ""
 	if trip.coast:
 		var job := trip.coast.job
-		if not victory and not abandon and not captain.camp.is_empty() and job not in Coast.KITS:
-			# The checkpoint still owns the gold. Cashing out now would allow
-			# replaying the first half's reward by repeatedly dying after camp.
-			bonus = 0
-			trip.gold = 0
-			_go(Page.TALLY)
-			mixer.cue("loss")
-			return
-		if job not in Coast.KITS:
+		# A checkpoint holds the first half until victory. The new attempt
+		# still earns salvage, independent of the stored wallet.
+		if job not in Coast.KITS and (victory or abandon):
 			captain.camp = {}
 		var before := captain.seals
 		captain.seals |= trip.coast.log.seals
@@ -194,11 +196,11 @@ func _finish(abandon := false):
 			new_relic=item
 			captain.relics |= 1<<item
 		first_award = captain.mark(trip.coast.job,trip.stars())
-		trip.gold += first_award
+	trip.gold=Run.Economy.payment(trip,first_award)
 	_collect_news(old)
 	captain.complete(trip.gold,victory)
 	_save()
-	bonus = trip.gold / 2
+	bonus = Run.Economy.video(trip)
 	_go(Page.TALLY)
 	if news:
 		_notify(news)
@@ -277,6 +279,8 @@ func _action(key: String):
 		return
 	mixer.cue("tap")
 	match key:
+		"modes": _go(Page.MODES)
+		"survival": _begin(0,-1,false,-1,true)
 		"start": _begin()
 		"practice":
 			if demo and page == Page.HOME:
@@ -284,7 +288,7 @@ func _action(key: String):
 				trial_wing = captain.wing
 				trial_gun = captain.gun
 				trial_look = captain.outfit()
-				selected = Coast.PER_REGION
+				selected = Coast.Job.BRIDGE
 				_go(Page.CHART)
 		"chart":
 			if page == Page.HOME:
@@ -297,7 +301,7 @@ func _action(key: String):
 					selected = order[at+1]
 			_go(Page.CHART)
 		"index": _go(Page.INDEX)
-		"region","previous","map_0","map_1","map_2","map_3","map_4":
+		"region","previous","map_0","map_1","map_2","map_3","map_4","map_5","map_6","map_7":
 			toast_time = 0
 			var idx := posmod(Coast.sheet(selected)+(1 if key=="region" else -1),Coast.PAGES.size())
 			if key.begins_with("map_"):
@@ -386,9 +390,9 @@ func _action(key: String):
 			storm = not storm
 			_notify("Пираты сильнее. За победу +180 монет" if storm else "Обычный рейс")
 		"help":
-			scarlet_help = false
+			guide_page = 0
 			_go(Page.HELP)
-		"guide": scarlet_help = not scarlet_help
+		"guide": guide_page = (guide_page+1)%4
 		"home": _go(Page.HOME)
 		"yard","cancel": _go(Page.YARD)
 		"pause": _go(Page.PAUSE)
@@ -493,7 +497,7 @@ func _back():
 				_action("chart")
 			else:
 				_go(Page.HOME)
-		Page.YARD, Page.HELP, Page.CHART: _go(Page.HOME)
+		Page.MODES, Page.YARD, Page.HELP, Page.CHART: _go(Page.HOME)
 		Page.HOME:
 			if OS.has_feature("android"):
 				get_tree().quit()

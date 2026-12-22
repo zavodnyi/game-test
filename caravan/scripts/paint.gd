@@ -128,13 +128,30 @@ func stamp(id: int, pos: Vector2, width: float, color := Color.WHITE):
 	var src := Rect2((id if id<12 else id-12)%cols*cell+1, 313.5*mini(id/4,3)+1, cell-2,311)
 	_sprite(STAMPS,src,pos,width,0.0,color)
 
+const FLAGSHIPS = preload("res://art/flagships.png")
+const WINGS = preload("res://art/wings.png")
+const CALDERA = preload("res://art/caldera.png")
+const CRAG_BADGES = preload("res://art/achievements.png")
+const SHIP_FRAMES := [Rect2(0,0,512,512),Rect2(512,0,512,512),Rect2(1024,0,512,512),
+	Rect2(0,512,490,512),Rect2(490,512,534,512),Rect2(1024,512,512,512)]
+# Each hull has its own engine nozzle, flagstaff and deck. Physics and
+# the origin of aimed shots remain identical across all outfits.
+const NOZZLES := [Vector2(0,.39),Vector2(0,.4),Vector2(-.37,.17),Vector2(0,.41),
+	Vector2(-.28,.19),Vector2(-.19,.28),Vector2(0,.33),Vector2(-.33,.1),
+	Vector2(-.3,.07),Vector2(-.35,.17),Vector2(-.34,.18),Vector2(-.28,.12)]
+const STAFFS := [Vector2(-.21,-.35),Vector2(-.26,-.27),Vector2(-.2,-.32),Vector2(-.25,-.29),
+	Vector2(-.23,-.27),Vector2(-.28,-.25),Vector2(-.28,-.24),Vector2(-.26,-.24),
+	Vector2(-.28,-.22),Vector2(-.27,-.23),Vector2(-.25,-.31),Vector2(-.24,-.31)]
+const DECKS := [12,47,5,16,5,14,12,25,-14,20,23,-12]
+
 func vessel(id: int, pos: Vector2, width: float, angle := 0.0, color := Color.WHITE):
-	if id==0:
-		unit(-1,pos,width,angle,color)
-	elif id>=4 and id<10:
-		_sprite(REGATTA,Rect2((id-4)%3*512,(id-4)/3*512,512,512),pos,width,angle,color)
+	if id<6:
+		_sprite(FLAGSHIPS,SHIP_FRAMES[id],pos,width,angle,color)
 	else:
-		passenger(id,pos,width,angle,color)
+		_sprite(WINGS,Rect2(id%3*512,(id-6)/3*512,512,512),pos,width,angle,color)
+
+func trophy(id: int, pos: Vector2, width: float, tint := Color.WHITE):
+	_sprite(CRAG_BADGES,Rect2(id%4*313.5+2,id/4*313.5+2,309,309),pos,width,0.0,tint)
 
 func passenger(id: int, pos: Vector2, width: float, angle := 0.0, color := Color.WHITE):
 	_sprite(SAILS,Rect2((id-1)%3*512,(id-1)/3*512,512,512),pos,width,angle,color)
@@ -152,10 +169,9 @@ func weapon(id: int,pos: Vector2,w: float, angle:=0.0,color:=Color.WHITE):
 func supply(id: int, pos: Vector2, width: float, angle:=0.0):
 	_sprite(SUPPLIES,Rect2(id%3*418+2,id/3*418+2,414,414),pos,width,angle,Color.WHITE)
 
-const REGATTA = preload("res://art/regatta.png")
 const TREASURES = preload("res://art/keepsakes.png")
 const PALETTES := [MINT, Color("7dfaff"), RED, GOLD, Color("56e5ff"), Color("d7acff"),
-	Color("ff9fca"), Color("5bff8c"), Color("a6f2ff"), Color("ff793e")]
+	Color("ff9fca"), Color("5bff8c"), Color("a6f2ff"), Color("ff793e"),Color("ff3e65"),Color("ffae45")]
 
 func treasure(id: int, pos: Vector2, width: float, angle := 0.0, tint := Color.WHITE):
 	var tile := id+8
@@ -247,18 +263,15 @@ func badge_star(at: Vector2, size: float, fade: float):
 	jewel(at,size*.22,Color(PAPER,fade))
 
 func flagship(ship_id: int, flag_id: int, wake_id: int, at: Vector2, width: float, angle: float, t: float, shade := Color.WHITE):
-	var crystal := at+Vector2(-.044 if ship_id>=4 else 0.,.445).rotated(angle)*width
+	var crystal: Vector2 = at+NOZZLES[ship_id].rotated(angle)*width
 	wake_art(wake_id,crystal,width*.68,t,ship_id)
 	if flag_id>0:
-		# Older skins have a sewn streamer on the mast. Mount their new
-		# pennant at the stern so neither the captain nor sail is covered.
-		var top := Vector2(-.095,-.37) if ship_id>=4 else Vector2(-.355,-.16)
+		var top: Vector2 = STAFFS[ship_id]
 		var pin := at+top.rotated(angle)*width
-		if ship_id<4:
-			var base := at+Vector2(-.355,.23).rotated(angle)*width
-			draw_line(base,pin-Vector2(0,width*.115),DARK,width*.022,true)
-			draw_line(base,pin-Vector2(0,width*.115),GOLD,width*.012,true)
-			jewel(pin-Vector2(0,width*.127),width*.025,GOLD)
-		var w := width*(.36 if ship_id>=4 else .31)
+		var base := at+Vector2(top.x*.72,.16).rotated(angle)*width
+		draw_line(base,pin-Vector2(0,width*.115),DARK,width*.022,true)
+		draw_line(base,pin-Vector2(0,width*.115),GOLD,width*.012,true)
+		jewel(pin-Vector2(0,width*.127),width*.025,GOLD)
+		var w := width*.32
 		pennant(flag_id,pin-Vector2(w*.46,0),w,t,true)
 	vessel(ship_id,at,width,angle,shade)

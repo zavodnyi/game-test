@@ -1,4 +1,4 @@
-extends "res://scripts/cliff_world.gd"
+extends "res://scripts/summit_world.gd"
 
 var sparks: Array[Dictionary] = []
 var rumble := 0.0
@@ -41,6 +41,9 @@ func _desert(t: float):
 		# Fade the scenery only, keeping targets and HUD fully visible.
 		_landscape(canvas,t,Run.Orders.BIOMES[run.order][0],Color.WHITE)
 		alpha=smoothstep(45.,46.2,run.time)
+	elif run.order<0 and run.coast and run.coast.job in Run.Ravine.ARENAS and run.time>=90. and run.time<91.2:
+		_landscape(canvas,t,Coast.PLACES[run.coast.job],Color.WHITE)
+		alpha=smoothstep(90.,91.2,run.time)
 	_landscape(canvas,t,run.place(),Color(Color.WHITE,alpha))
 
 func _landscape(canvas: Rect2,t: float,scene: int,light: Color):
@@ -50,6 +53,9 @@ func _landscape(canvas: Rect2,t: float,scene: int,light: Color):
 		_shimmer(t,scene)
 		for j in 35:
 			jewel(Vector2(fposmod(j*175.71-t*43,1920)-240,150+10*j+sin(t+j)*30),3+sin(t+j),Color("fff1a7be"))
+		return
+	if scene in [Coast.Place.TERRACE,Coast.Place.VOLCANO]:
+		_summit(canvas,t,scene,light)
 		return
 	if scene >= Coast.Place.AQUEDUCT:
 		_cliffs(canvas,t,scene,light)
@@ -151,7 +157,7 @@ func _convoy(t: float):
 	flagship(run.skin,run.flag,run.wake, ship - Vector2(kick,0), 249, sin(1.8*t)*0.036-kick*0.007+run.tilt*.14,t,
 		Color(1,.51,.42) if run.hull_time > 0.1 else Color.WHITE)
 	if run.gun:
-		var pivot := ship+Vector2(83-kick,12)
+		var pivot := ship+Vector2(83-kick,DECKS[run.skin])
 		var angle := clampf((run.target()-pivot).angle(),-0.7,0.7) if run.trigger else -0.07
 		weapon(run.gun,pivot,96,angle)
 	if run.aimed():
@@ -167,7 +173,7 @@ func _enemy(e: Dictionary):
 	var p: Vector2 = e.p
 	var boss: bool = e.kind in [Run.Foe.ADMIRAL,Run.Foe.CORSAIR]
 	var aggro: bool = boss or (e.kind == Run.Foe.SORCERER and e.casts < 2)
-	if e.kind not in [Foe.CAGE,Foe.CRYSTAL,Foe.MISSILE,Foe.NODE,Foe.GUN]:
+	if e.kind<Foe.STONE and e.kind not in [Foe.CAGE,Foe.CRYSTAL,Foe.MISSILE,Foe.NODE,Foe.GUN]:
 		_hover(p,w,true,e.t)
 	if aggro and e.cd < 0.65 and run.hook.is_empty():
 		draw_line(p,run.ship(),Color("ab1f7237"),6)
@@ -202,6 +208,9 @@ func _enemy(e: Dictionary):
 				supply(7,p+Vector2(0,47),59)
 	if e.get("role","")=="battery":
 		draw_colored_polygon(PackedVector2Array([p+Vector2(92,-396),p+Vector2(165,-390),p+Vector2(47,30),p-Vector2(58,-33)]),Color("fff1a96e"))
+	if e.kind >= Foe.STONE:
+		_summit_enemy(e,tint)
+		return
 	if e.kind >= Foe.GUARD:
 		_cliff_enemy(e,tint)
 		return
@@ -210,6 +219,8 @@ func _enemy(e: Dictionary):
 		stamp(0,p-Vector2(0,90),55)
 	elif e.kind == Run.Foe.CORSAIR:
 		crew(3,p+Vector2(45*e.hit,0),w*1.16,.045*sin(e.t*2.1)+.5*e.hit,tint)
+	elif e.kind in [Foe.RAIDER,Foe.SORCERER,Foe.BEE,Foe.RAM]:
+		_raider(e,w,tint)
 	else:
 		unit(e.kind,p+Vector2(45*e.hit,0),w, sin(e.t*3.1+e.phase)*0.07 + 0.7*e.hit,tint)
 	if not boss and (e.hp < e.max or e.kind == Run.Foe.RAM):
@@ -268,6 +279,9 @@ func _obstacles(t: float):
 
 func _signal_object(obj: Dictionary, t: float):
 	var p: Vector2 = obj.p
+	if obj.kind>=Coast.Event.INGOT or obj.get("bridge",false):
+		_route_marker(obj,t)
+		return
 	var tone := MINT if obj.kind in [Coast.Event.LETTER,Coast.Event.CHAIN] else GOLD
 	match obj.kind:
 		Coast.Event.RELIC:
@@ -365,6 +379,7 @@ func _effects():
 		var tone := MINT if f.type == "sun" else GOLD
 		if f.type == "warning" or _special_effect(f.type,p,u):
 			continue
+		if _summit_effect(f.type,p,u): continue
 		if f.type=="gong":
 			for j in 3:
 				draw_arc(p,40+u*116+j*18,0,TAU,56,Color(GOLD,1-u),5,true)
@@ -421,7 +436,7 @@ func _effects():
 		if f.type == "kill" and u < 0.88:
 			var y := p.y - 43 - 74*u
 			text("+"+str(f.value),p.x,y,27,GOLD,6)
-			icon(0,Vector2(p.x+36,y),27)
+			if not run.endless: icon(0,Vector2(p.x+36,y),27)
 
 func _draw():
 	if not run:
@@ -463,7 +478,7 @@ func _draw():
 			draw_arc(dest,r+5,-PI/2,-PI/2+TAU*(1.0-run.settling/Run.FOCUS_TIME),24,GOLD,4,true)
 		draw_circle(dest,3,Color("fff7a2"))
 	for ball in run.threats:
-		if ball.has("jade"):
+		if ball.get("jade",false):
 			draw_line(ball.p,ball.p-ball.v*.14,Color("3bf3be94"),16)
 			draw_circle(ball.p,21,Color("0c3d48"))
 			draw_circle(ball.p,17,MINT)
@@ -477,6 +492,12 @@ func _draw():
 		draw_circle(ball.p,12, Color("f04fe8"))
 		draw_circle(ball.p,7, Color("fff2fc"))
 	for ball in run.shots:
+		if ball.has("bounce"):
+			_device(4,ball.bounce,108)
+			draw_line(ball.p,ball.p-ball.v*.13,MINT,12,true)
+			draw_line(ball.p,ball.p-ball.v*.12,PAPER,5,true)
+			jewel(ball.p,14,GOLD)
+			continue
 		if ball.has("counter"):
 			draw_line(ball.p,ball.p-ball.v*.096,MINT,14,true)
 			scarlet(10,ball.p,98,ball.v.angle()+PI,Color(.7,1.35,1.15))

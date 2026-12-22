@@ -48,6 +48,9 @@ func badge(id: Badge, at: Vector2, width: float, tint := Color.WHITE):
 	_sprite(BADGES,GLYPHS[id],at,width,0.0,tint)
 
 func medallion(id: int, at: Vector2, size: float, tint := Color.WHITE):
+	if id>=Coast.Job.SLIDE:
+		trophy(id-Coast.Job.SLIDE,at,size,tint)
+		return
 	if id>=12:
 		stamp(id-12 if id<=16 else id-11,at,size,tint)
 		return

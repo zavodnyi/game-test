@@ -33,9 +33,9 @@ func saves():
 	var p := Profile.new(path)
 	check(p.total_stars()==18 and p.unlocked()==6 and p.levels[0]==3 and p.wallet==638,"upgrade from 0.2.2")
 	check(p.mark(11,7)==0 and p.stars[11]==0,"no skipping")
-	for j in range(6,12):
+	for j in Coast.STORY.slice(12):
 		check(p.mark(j,1)==Coast.FIRST_CLEAR[j] and p.mark(j,7)==0,"pay once "+str(j))
-	check(p.save() and Profile.new(path).total_stars()==36,"all stars persist")
+	check(p.save() and Profile.new(path).total_stars()==54,"all stars persist")
 	var game = preload("res://main.tscn").instantiate()
 	game.captain = p
 	p.music = false
@@ -45,6 +45,7 @@ func saves():
 	check(not game.practice,"no shortcut outside test APK")
 	game.demo = true
 	game._action("practice")
+	game._action("map_3")
 	game._action("job10")
 	game._action("escort")
 	game._action("wing2")
@@ -55,7 +56,7 @@ func saves():
 	game._finish()
 	check(game.bonus==0 and p.wallet==638 and p.wing==Coast.Ally.SHIELD and p.runs==0,"practice cannot farm rewards")
 	game._action("chart")
-	check(game.selected==11 and game.practice,"practice next")
+	check(game.selected==Coast.Job.SAPPERS and game.practice,"practice next")
 	game._action("home")
 	check(not game.practice and game.page==game.Page.HOME,"leave practice")
 	game.queue_free()
@@ -164,7 +165,7 @@ func bosses():
 				for k in 45: r.step(1./60)
 				check(not Siege.protected(boss) and r.hp==100 and r.coast.stings==0,"sting redirected into rock")
 				if cycle==0:
-					r._hit(boss,380,true)
+					r._hit(boss,ceili(boss.max*.5),true)
 					r.step(1./60)
 					check(Siege.protected(boss),"armour returns at half health")
 		for avoid in [true,false]:

@@ -6,7 +6,8 @@ const J = C.Job
 enum Section { SHIP, FLAG, WAKE }
 const TABS := ["Корабли","Вымпелы","Следы"]
 const SHIPS := ["Солнечный","Бирюзовый шёлк","Алый крюк","Рассвет над портом",
-	"Карп удачи","Звёздный курс","Цвет сакуры","Нефритовый змей","Полярная сова","Феникс"]
+	"Карп удачи","Звёздный курс","Цвет сакуры","Нефритовый змей","Полярная сова","Феникс",
+	"Гроза Рады","Горное пламя"]
 const FLAGS := ["Без вымпела","Полдень","Месяц","Сабли","Корона","Кобра","Снежинка","Полюс","Сакура","Звёздный адмирал"]
 const WAKES := ["Родной след","Морская пена","Звездопад","Лепестки","Пламя","Иней","Северное сияние","Без следа","Сердечки","Горсть золота"]
 const NAMES := [SHIPS,FLAGS,WAKES]
@@ -58,6 +59,8 @@ static func owns(p, tab: int, id: int) -> bool:
 				3: return p.seals == 63
 				7: return p.relics == ALL_RELICS
 				8: return count(p.orders) >= 3
+				10: return bool(p.stars[J.CHAINFALL])
+				11: return bool(p.stars[J.CALDERA])
 		Section.FLAG:
 			match id:
 				1: return true
@@ -83,6 +86,8 @@ static func requirement(p, tab: int, id: int) -> String:
 				3: return "Печати капитана  %d / 6" % count(p.seals)
 				7: return "Реликвии берега  %d / 6" % count(p.relics)
 				8: return "Разные контракты  %d / 3" % count(p.orders)
+				10: return "Победи Раду в «Горячих цепях»"
+				11: return "Победи змея в «Пасти вулкана»"
 		Section.FLAG:
 			match id:
 				3: return "Победи Красного корсара"

@@ -27,7 +27,7 @@ func _initialize():
 	var p := Profile.new(path)
 	expect(p.outfit()==[1,0,0] and p.has_skin(4) and p.total_stars()==12,"0.4.x import with seals and stars")
 	expect(not p.equip(0,6,true) and not p.equip(0,6) and p.wallet==849,"wallet below price")
-	expect(not p.equip(0,9,true) and not p.equip(2,8) and not p.equip(-1,0) and not p.equip(0,10),"locked or unknown")
+	expect(not p.equip(0,9,true) and not p.equip(2,8) and not p.equip(-1,0) and not p.equip(0,12),"locked or unknown")
 	for tab in 3:
 		for id in Style.NAMES[tab].size():
 			expect(Style.owns(p,tab,id) or Style.price(tab,id)>0 or Style.requirement(p,tab,id)!="","explain every unlock")
@@ -87,14 +87,14 @@ func _initialize():
 	expect(Style.relic(steel)==-1,"steel detour")
 	expect(p.save(),"save all")
 	p=Profile.new(path)
-	expect(p.total_stars()==75 and p.contract_stars()==21 and Style.unlocks(p).size()==30,"entire collection")
+	expect(p.total_stars()==114 and p.contract_stars()==21 and Style.unlocks(p).size()==32,"entire collection")
 	var accessible := 0
 	for hull in Style.SHIPS.size():
 		for pennant in Style.FLAGS.size():
 			for wake in Style.WAKES.size():
 				if p.equip(0,hull) and p.equip(1,pennant) and p.equip(2,wake) and p.outfit()==[hull,pennant,wake]:
 					accessible+=1
-	expect(accessible==1000 and p.wallet==360,"all combinations selectable at no extra cost")
+	expect(accessible==1200 and p.wallet==360,"all combinations selectable at no extra cost")
 	for suffix in ["",".bak"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))
 	print(checks," checks, ",faults," failures")

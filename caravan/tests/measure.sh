@@ -4,6 +4,11 @@ set -eu
 dest="${1:?Use a directory outside the project for results}"
 
 mkdir -p "$dest"
+# Fail early if checkpoint settlement, permanent bonuses or survival pay incorrectly.
+for test in ledger wardrobe crags; do
+  "${GODOT:-godot}" --headless -s "tests/$test.gd" >"$dest/$test.log" 2>&1 || { tail -10 "$dest/$test.log"; exit 1; }
+  if grep -m3 -E "ERROR|FAIL" "$dest/$test.log"; then exit 1; fi
+done
 sample(){
  local filename="$dest/$1.csv"
  local script=range
@@ -12,17 +17,19 @@ sample(){
  "${GODOT:-godot}" --headless -s "tests/$script.gd" -- "$@" >"$filename" 2>&1 || { tail -5 "$filename";exit 1; }
  if grep -m3 -E "ERROR|FAIL" "$filename";then exit 1;fi
  # Omit the engine banner, preserving a single header.
- grep -E '^(style,seed|style,date|profile,id|precise|mixed|hold|spam|[0-9]+),' "$filename" >"$filename.clean"
+ grep -E '^(style,seed|style,date|profile,id|precise|mixed|slow|hold|spam|[0-9]+),' "$filename" >"$filename.clean"
  mv "$filename.clean" "$filename"
 }
 one_gun(){
  local g="$1"
- sample "precise$g" precise 3 "$g" 0 0 24 0
- sample "alt$g" precise 3 "$g" 0 0 21 1 alternate
- sample "hold$g" hold 3 "$g" 5 0 24 0
- sample "spam$g" spam 3 "$g" 5 0 24 0
- sample "mixed$g" mixed 6 "$g" 2 0 24 0
- sample "zero$g" mixed 6 "$g" 0 0 21 0
+ sample "precise$g" precise 3 "$g" 0 0 37 0
+ sample "alt$g" precise 3 "$g" 0 0 37 1 alternate open_only
+ sample "hold$g" hold 3 "$g" 5 0 37 0
+ sample "spam$g" spam 3 "$g" 5 0 37 0
+ sample "mixed$g" mixed 6 "$g" 2 0 37 0
+ sample "slow$g" slow 6 "$g" 5 0 37 0 open_only
+ sample "max$g" mixed 6 "$g" 5 0 37 0 open_only
+ sample "zero$g" mixed 6 "$g" 0 0 37 0 open_only
 }
 pids=()
 for g in 0 1 2; do
@@ -31,11 +38,14 @@ for g in 0 1 2; do
 done
 sample orders orders 20 &
 pids+=("$!")
-sample profiles progression 1 12 &
-pids+=("$!")
+for career in profiles sakura video;do
+  sample "$career" progression 1 12 "$career" &
+  pids+=("$!")
+done
 status=0
 for pid in "${pids[@]}"; do
   wait "$pid" || status=1
 done
 if (( status != 0 )); then exit 1; fi
 wc -l "$dest/"*.csv
+python3 tests/economy.py "$dest"

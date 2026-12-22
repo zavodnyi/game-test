@@ -13,7 +13,8 @@ static func tap(r, to: Vector2):
 
 static func fly(r: Run,style: String,frame: int,random: RandomNumberGenerator):
 	var exact := style=="precise"
-	var casual := style=="mixed"
+	var slow := style=="slow"
+	var casual := style in ["mixed","slow"]
 	if frame%15==0:
 		if r.can_dodge():
 			if r.gong()!=Vector2.ZERO and style in ["mixed","precise"]:
@@ -43,11 +44,11 @@ static func fly(r: Run,style: String,frame: int,random: RandomNumberGenerator):
 		if not r.shots.is_empty(): return
 	if r.gun==1 and r.trigger and r.draw_time>=Run.Armory.windup(r):
 		r.stop_shooting()
-	if frame%(20 if exact else 45 if casual else 33)!=0:
+	if frame%(20 if exact else 60 if slow else 45 if casual else 33)!=0:
 		return
 	var to := Pilot.priority(r)
-	var error := 0.0 if exact else 105.0 if casual else 81.0
-	if not exact and random.randf() < (0.20 if casual else 0.12):
+	var error := 0.0 if exact else 120.0 if slow else 105.0 if casual else 81.0
+	if not exact and random.randf() < (0.25 if slow else 0.20 if casual else 0.12):
 		r.stop_shooting()
 		return
 	if to==Vector2.ZERO:
@@ -73,7 +74,7 @@ static func trial(job:int,style:String,seed_id:int,gun:int,levels:Array,wing:int
 	var random := RandomNumberGenerator.new()
 	random.seed = seed_id*9179+job
 	var r := Run.new(levels,seed_id,false,job,wing,gun,perk)
-	for frame in 60*360:
+	for frame in 60*420:
 		if r.phase==Run.Phase.CAMP:
 			var mod := r.offers[1] if r.hp*2 < r.max_hp and r.offers[1]==Run.Mod.REPAIR else r.offers[0]
 			r.choose(mod,(job==C.Job.SILK) != alternate)
@@ -91,6 +92,7 @@ func _initialize():
 	print("style,seed,job,gun,perk,wing,stars,hp,time,gold,seals,phase,goal,levels")
 	for i in args[1].to_int():
 		for j in range(int(args[4]),int(args[5])+1):
+			if j in C.KITS and args.has("open_only"): continue
 			var r := trial(j,style,i+1,gun,[rank,rank,rank],i%3,int(args[6]),args.has("alternate"))
 			print("%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%s,%s"%[style,i+1,j,r.gun,r.perk,r.wing,r.stars(),r.hp,roundi(r.journey),r.gold,r.coast.log.seals,r.phase,r.coast.counter(),str(rank)])
 	quit()

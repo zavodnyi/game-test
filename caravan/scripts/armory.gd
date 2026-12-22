@@ -54,10 +54,10 @@ static func contact(r, s: Dictionary, e: Dictionary) -> int:
 		# Thin wings are vulnerable at close range. At a distance pellets scatter.
 		if e.kind == r.Foe.BEE and s.focused and s.range<555:
 			return maxi(12,s.power)
-		if s.center and s.focused and (e.kind in r.Siege.BOSSES or e.kind in r.Siege.PARTS or e.kind==r.Foe.MORTAR):
+		if s.center and s.focused and (e.kind in r.Siege.BOSSES or e.kind in r.Siege.PARTS or e.kind==r.Foe.MORTAR or e.kind>=r.Foe.STONE):
 			# Stationary targets never approach the cone. Give the centre
 			# slug a reliable single hit even at a siege distance.
-			return ceili(s.power*1.35)
+			return ceili(s.power*(1.65 if e.kind==r.Foe.MORTAR else 1.43 if r.perk else 1.35))
 		if e.kind == r.Foe.MISSILE and is_same(s.get("key"),e):
 			return maxi(12,s.power)
 		return ceili(s.power*scale)

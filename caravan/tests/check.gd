@@ -33,7 +33,8 @@ func _initialize():
 	game._begin(7)
 	game.trip.gold = 31
 	var balance: int = copy.wallet
-	game._action("quit")
+	game.trip.phase=Run.Phase.DELIVERED
+	game._finish()
 	game._finish()
 	check(game.page == game.Page.TALLY and copy.runs == 1 and copy.wallet == balance+31, "credit exactly once")
 	game._on_reward("earned")

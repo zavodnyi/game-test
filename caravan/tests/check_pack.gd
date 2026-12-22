@@ -16,7 +16,7 @@ func _initialize():
 	var ok: bool = main.page == main.Page.SAIL and main.trip.foes.size() == 1
 	main._action("skins")
 	ok = ok and main.page == main.Page.SKINS and main.Style.NAMES.size()==3
-	ok = ok and main.ATELIER.get_width()>0 and main.REGATTA.get_width()>0 and main.TREASURES.get_width()>0
+	ok = ok and main.ATELIER.get_width()>0 and main.FLAGSHIPS.get_width()>0 and main.WINGS.get_width()>0 and main.CRAG_BADGES.get_width()>0 and main.TREASURES.get_width()>0
 	main._go(main.Page.HOME)
 	main._action("orders")
 	main._action("launch")

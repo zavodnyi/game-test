@@ -2,6 +2,7 @@ extends "res://scripts/paint.gd"
 ## Shared coordinates for hit circles, artwork and the two moving hardpoints.
 const Foe = Run.Foe
 const Siege = Run.Siege
+const BRIGADE = preload("res://art/brigade.png")
 const TERRAIN := [preload("res://art/ridge.png"),preload("res://art/spire.png"),preload("res://art/forge.png")]
 const ART := {Foe.GUARD:0,Foe.MORTAR:1,Foe.DART:2,Foe.ORE:3,Foe.CAGE:4,Foe.CRYSTAL:9,
 	Foe.SCORPION:6,Foe.KEEP:7,Foe.NODE:9,Foe.GUN:8,Foe.MISSILE:10}
@@ -124,7 +125,12 @@ func _cliff_enemy(e: Dictionary, tint: Color):
 	if e.kind in Siege.OBJECTS:
 		draw_circle(p,e.r+11,Color("09254188"))
 		draw_arc(p,e.r+9+3*sin(t*4.2),0,TAU,40,Color(tint_ring,.87),3,true)
-	scarlet(ART[e.kind],p+shake,w,angle,tint)
+	if e.kind in [Foe.GUARD,Foe.MORTAR,Foe.DART]:
+		var place := run.place()
+		var deep := place in [Coast.Place.MINE,Coast.Place.FOUNDRY,Coast.Place.CAVES,Coast.Place.VOLCANO,Coast.Place.FORT]
+		_sprite(BRIGADE,Rect2(512*ART[e.kind],512 if deep else 0,512,512),p+shake,w*1.12,angle,tint)
+	else:
+		scarlet(ART[e.kind],p+shake,w,angle,tint)
 	if e.kind == Foe.KEEP and not Siege.protected(e):
 		draw_circle(p,80+sin(t*7)*4,Color("ff75004f"))
 		scarlet(11,p+shake,125+9*sin(t*7))

@@ -7,7 +7,7 @@ var count := 0
 
 func trial(job: int, support: int, seed_value: int, reaction: int, objectives: bool, cargo: bool, risky := false) -> Array:
 	var r := Run.new([0,0,0],seed_value,false,job,support)
-	for frame in 60*360:
+	for frame in 60*420:
 		if r.phase == Run.Phase.CAMP:
 			r.choose(r.offers[2 if cargo else 0],risky)
 		if r.phase != Run.Phase.SAILING:

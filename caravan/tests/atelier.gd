@@ -147,7 +147,7 @@ func _initialize():
 	await click("retry")
 	game.trip.phase=game.Run.Phase.DELIVERED
 	game._finish()
-	verify(p.wallet==430 and game.trip.gold==0 and p.total_stars()==75,"no duplicate payment")
+	verify(p.wallet==430 and game.trip.gold==0 and p.total_stars()==114,"no duplicate payment")
 	game.queue_free()
 	for suffix in ["",".bak"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))

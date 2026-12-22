@@ -2,7 +2,8 @@ extends RefCounted
 
 const Coast = preload("res://scripts/coast.gd")
 const LIMIT := 5
-const COSTS := [270, 640, 1150, 1950, 3200]
+const Economy = preload("res://scripts/economy.gd")
+const COSTS := Economy.COSTS
 const PARTS := [
 	["Обшивка", "+12 к прочности", 3],
 	["Орудие", "+1 к урону ядра", 1],
@@ -17,13 +18,14 @@ var levels := [0, 0, 0]
 var wins := 0
 var runs := 0
 var best := 0
+var high_score := 0
 var music := true
 var sound := true
 const ARMS := ["Сокол","Баллиста","Картечница"]
 const Style = preload("res://scripts/fittings.gd")
 const Orders = preload("res://scripts/orders.gd")
 const SKINS = Style.SHIPS
-const FEATS := ["Три перехвата подряд","Две цели одним болтом","Три осы одним залпом",
+const FEATS := ["Три перехвата подряд","Две цели одним болтом","Три летуна одним залпом",
 	"Доведи торговца с 75%","Шёлк без ремонта","Корсар без захвата"]
 var gun := 0
 var traits := [0,0,0]
@@ -90,6 +92,7 @@ func _init(filename := "user://caravan.cfg"):
 	wins = maxi(0, int(cfg.get_value("ship", "wins", 0)))
 	runs = maxi(wins, int(cfg.get_value("ship", "runs", wins)))
 	best = maxi(0, int(cfg.get_value("ship", "best", 0)))
+	high_score = maxi(0, int(cfg.get_value("ship", "survival", 0)))
 	music = bool(cfg.get_value("audio", "music", true))
 	sound = bool(cfg.get_value("audio", "sound", true))
 	for i in levels.size():
@@ -121,6 +124,7 @@ func save() -> bool:
 	cfg.set_value("ship", "wins", wins)
 	cfg.set_value("ship", "runs", runs)
 	cfg.set_value("ship", "best", best)
+	cfg.set_value("ship", "survival",high_score)
 	cfg.set_value("audio", "music", music)
 	cfg.set_value("audio", "sound", sound)
 	for i in levels.size():

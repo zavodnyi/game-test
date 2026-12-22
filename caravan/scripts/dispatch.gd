@@ -123,8 +123,8 @@ static func plan(r):
 				c.plan = [[8,E.MINE,377],[21,E.GATE,458],[42,E.FUSE,466],[61,E.FUSE,216],[78,E.MINE,377],[99,E.FUSE,392]]
 				r.schedule.append({"at":end+5,"type":F.CORSAIR,"role":"captain"})
 	var groups := roster.split(" ")
-	var spacing: float = {J.RETURN:4.7,J.SLALOM:4.05,J.GLASS:3.3,J.DEPARTURE:3.85,J.PASS:3.32,J.MAIL:3.22,J.SWARM:3.86,J.RAMS:2.85,
-		J.DANCE:2.78,J.LOOP:2.74,J.LIGHT:2.7,J.CORSAIR:2.76}.get(id,2.93)
+	var spacing: float = {J.RETURN:4.7,J.SLALOM:4.05,J.GLASS:3.3,J.DEPARTURE:3.85,J.PASS:3.32,J.MAIL:3.22,J.SWARM:4.08,J.RAMS:2.85,
+		J.DANCE:2.78,J.LOOP:2.94 if c.risky else 2.74,J.LIGHT:2.7,J.CORSAIR:3.36}.get(id,2.93)
 	var count := roundi(end/spacing)
 	var offset: int = r.rng.randi_range(0,groups.size()-1)
 	for i in count:

@@ -64,7 +64,7 @@ func _initialize():
 	var gold:int = game.trip.gold
 	game._finish()
 	game._finish()
-	verify(Profile.new(path).camp.is_empty() and p.wallet==541+gold+C.FIRST_CLEAR[C.Job.TWINS] and p.mark(C.Job.TWINS,7)==0,"successful resume paid once including the one-time bonus")
+	verify(Profile.new(path).camp.is_empty() and p.wallet==541+gold+C.FIRST_CLEAR[C.Job.REFUGE] and p.mark(C.Job.REFUGE,7)==0,"successful resume paid once including the one-time bonus")
 	var b := Run.new([0,0,0],1,false,0,1,1)
 	b.steer(Vector2(830,366))
 	b.draw_time=1.

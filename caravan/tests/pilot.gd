@@ -17,12 +17,15 @@ static func priority(r: Run) -> Vector2:
 	for e in r.foes:
 		if e.kind==Run.Foe.MISSILE and e.p.x<1180 and r.coast.job==Coast.Job.RETURN:
 			return e.p
+	for e in r.foes:
+		if e.hp>0 and e.p.x<1190 and (e.kind in [Run.Foe.RUNE,Run.Foe.ANCHOR,Run.Foe.MIRROR,Run.Foe.WALL] or e.get("role","")=="front"):
+			return e.p
 	return enemy(r)
 
 static func enemy(r: Run) -> Vector2:
 	var target := Vector2(1190,0)
 	for e in r.foes:
-		if e.p.x < target.x and e.hp > 0:
+		if e.p.x < target.x and e.hp > 0 and e.kind!=Run.Foe.DECOY and not Run.Siege.protected(e):
 			target = e.p
 	return target if target.y > 0 else Vector2.ZERO
 
@@ -38,6 +41,8 @@ static func burst(r: Run) -> bool:
 	return r.foes.size() >= 3 or not r.hook.is_empty() or r.next == r.schedule.size() or r.threats.size() >= 2
 
 static func direct(r: Run, response_delay := 0.0):
+	if r.gun==1 and r.trigger and r.draw_time>=Run.Armory.windup(r):
+		r.stop_shooting()
 	if r.can_dodge() and r.window-r.remaining >= response_delay:
 		if r.gong()!=Vector2.ZERO:
 			r.steer(r.gong())

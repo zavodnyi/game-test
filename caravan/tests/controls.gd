@@ -249,6 +249,7 @@ func incoming() -> bool:
 		e.casts = int(boss)
 		r._move_enemy(e,1./60)
 		var damage := 20 if boss else 13 if job<2 else 16
+		damage=Run.Economy.impact(damage,r.rank)
 		check(r.threats.size()==(3 if boss else 2 if job==4 else 1),"volley "+str(job))
 		for ball in r.threats:
 			ball.p = r.ship()

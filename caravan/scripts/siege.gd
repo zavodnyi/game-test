@@ -4,19 +4,22 @@ extends RefCounted
 const Coast = preload("res://scripts/coast.gd")
 enum Foe {
 	TRADER, RAIDER, SORCERER, BEE, RAM, ADMIRAL, CORSAIR,
-	GUARD, MORTAR, DART, ORE, CAGE, CRYSTAL, SCORPION, KEEP, NODE, GUN, MISSILE
+	GUARD, MORTAR, DART, ORE, CAGE, CRYSTAL, SCORPION, KEEP, NODE, GUN, MISSILE,
+	STONE, SAPPER, ARCHER, DECOY, ANCHOR, QUEEN, DRAGON, RUNE, MIRROR, WALL
 }
-const BOSSES := [Foe.ADMIRAL, Foe.CORSAIR, Foe.SCORPION, Foe.KEEP]
+const BOSSES := [Foe.ADMIRAL, Foe.CORSAIR, Foe.SCORPION, Foe.KEEP,Foe.QUEEN,Foe.DRAGON]
 const TITLES := {Foe.ADMIRAL:"Адмирал", Foe.CORSAIR:"Красный корсар",
-	Foe.SCORPION:"Нефритовый скорпион", Foe.KEEP:"Крепость на ходу"}
-const OBJECTS := [Foe.CAGE, Foe.ORE, Foe.CRYSTAL]
-const SEALS := [Foe.CAGE, Foe.ORE, Foe.CRYSTAL, Foe.NODE, Foe.GUN, Foe.MORTAR]
+	Foe.SCORPION:"Нефритовый скорпион", Foe.KEEP:"Крепость на ходу",
+	Foe.QUEEN:"Рада, хозяйка цепей",Foe.DRAGON:"Огненный змей"}
+const OBJECTS := [Foe.CAGE, Foe.ORE, Foe.CRYSTAL,Foe.DECOY,Foe.RUNE,Foe.WALL,Foe.MIRROR,Foe.ANCHOR]
+const SEALS := [Foe.CAGE, Foe.ORE, Foe.CRYSTAL, Foe.NODE, Foe.GUN, Foe.MORTAR,
+	Foe.STONE,Foe.ANCHOR,Foe.ARCHER,Foe.DECOY,Foe.SAPPER,Foe.WALL,Foe.RUNE,Foe.MIRROR]
 const PARTS := [Foe.NODE, Foe.GUN]
 const LINK_TIME := 4.0
-const BOILER_TIME := 9.0
+const BOILER_TIME := 10.5
 const SIEGE_LIMIT := 70.0
 const SHIELD_HP := 22
-const MORTAR_TIME := 8.5
+const MORTAR_TIME := 10.0
 const TIMED := {
 	Coast.Job.BRIDGE:[Foe.CAGE, [1.4,11.0,22.0]],
 	Coast.Job.ORE:[Foe.ORE, [1.0,8.0,15.0,22.0]],
@@ -39,6 +42,11 @@ static func enter(r, event: Dictionary):
 		e.lane = event.height
 		e.p.y = e.lane
 	r.Dispatch.enter(r,e,event)
+	if event.get("role","") in ["front","back"]:
+		e.hp=31
+		e.max=31
+		e.sealed=event.role=="front"
+		e.p.x=1190
 	if e.kind == Foe.CRYSTAL:
 		# Only the two halves reference this state. No reference cycle.
 		var pair := {"deadline":0.0}

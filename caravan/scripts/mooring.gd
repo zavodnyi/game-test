@@ -17,7 +17,7 @@ static func capture(r) -> Dictionary:
 		data.route[key] = r.coast.get(key)
 	return data
 
-static func restore(r, data: Dictionary):
+static func restore(r, data: Dictionary, levels := []):
 	r.phase = r.Phase.CAMP
 	for key in HULL:
 		if data.state.has(key):
@@ -28,5 +28,13 @@ static func restore(r, data: Dictionary):
 	r.offers.assign(data.offers)
 	r.rng.state = data.rng
 	r.coast.timing.state = data.timing
+	# A campaign checkpoint precedes the choice. Apply only the difference
+	# bought at the yard since it was captured, then apply its modifier once.
+	if levels.size()==3:
+		var extra := maxi(0,100+levels[0]*12-r.max_hp)
+		r.max_hp+=extra
+		r.hp+=extra
+		r.power=maxi(r.power,12+levels[1])
+		r.solar_damage=maxi(r.solar_damage,34+levels[2]*7)
 	if data.choice in r.offers:
 		r.choose(data.choice,data.fork)

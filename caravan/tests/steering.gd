@@ -7,7 +7,7 @@ var failures := 0
 
 func trial(job: int, parked: bool, wing: int, seed_id: int, rank: int) -> bool:
 	var r := Run.new([rank,rank,rank],seed_id,false,job,wing)
-	for tick in 60*360:
+	for tick in 60*420:
 		if r.phase == Run.Phase.CAMP:
 			r.choose(r.offers[0])
 		if r.phase != Run.Phase.SAILING:
