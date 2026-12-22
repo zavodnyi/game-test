@@ -13,7 +13,8 @@ func _initialize():
 	await process_frame
 	game = preload("res://main.tscn").instantiate()
 	game.captain = Profile.new(slot)
-	for i in (11 if scarlet else 5):
+	for i in Profile.Coast.STORY:
+		if i == (Profile.Coast.Job.KEEP if scarlet else Profile.Coast.Job.CORSAIR): break
 		game.captain.mark(i,7)
 	game.captain.wallet = 1620
 	root.add_child(game)

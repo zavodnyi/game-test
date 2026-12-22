@@ -87,6 +87,9 @@ func _initialize():
 	game.demo = false
 	await click("chart")
 	await snap("map")
+	await click("index")
+	await snap("atlas")
+	await click("map_0")
 	await click("job3")
 	if game.selected != 0:
 		issues += 1
@@ -97,14 +100,22 @@ func _initialize():
 	await click("current")
 	await click("job0")
 	game.set_process(false)
-	for job in Coast.STORY:
+	for job in Coast.STORY + Coast.SIDE.keys():
 		if job == 6:
 			await snap("new-region")
+		if job==Coast.Job.MEDIC:
+			await click("region")
+			await snap("commissions")
+		if job==Coast.Job.RANGE:
+			await snap("trials")
 		if game.selected != job:
 			issues += 1
-		await click("escort")
-		if job == 1: await snap("crew")
-		await click("wing%d"%(job%3))
+		if job not in Coast.KITS:
+			await click("escort")
+			if job == 1: await snap("crew")
+			await click("wing%d"%(job%3))
+		elif "escort" in game.targets:
+			issues+=1
 		if job == 3: await snap("halfway")
 		await click("sail")
 		if game.page != game.Page.SAIL:
@@ -131,9 +142,9 @@ func _initialize():
 			if game.page != game.Page.SAIL: break
 			if frame%20 == 0: Pilot.direct(r)
 			game._process(1.0/60)
-			if frame in [247,737,1300] or (job>=12 and frame in [1430,2080,6250,8120]):
+			if frame in [247] or (job>=12 and frame in [1430,2080]):
 				await snap("level%d-%d"%[job+1,frame])
-			if job>=6:
+			if Coast.cliffs(job):
 				for unit in r.foes:
 					if unit.p.x < 1040 and unit.kind >= 7 and not seen.has(unit.kind):
 						seen[unit.kind] = true
@@ -171,6 +182,10 @@ func _initialize():
 		await click("chart")
 	if Profile.new(path).total_stars() != 3*Coast.COUNT:
 		issues += 1
+	await snap("perfect-trials")
+	await click("previous")
+	await snap("perfect-commissions")
+	await click("previous")
 	await snap("cleared")
 	for k in [10,11,6]:
 		await click("job%d"%k)

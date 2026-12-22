@@ -22,7 +22,7 @@ func trial(job: int, wing: int, seed_id: int, rank: int, style: String, help_mar
 			"heal": tally.repaired += value
 	)
 	var last := Vector2.ZERO
-	for tick in 60 * 180:
+	for tick in 60*360:
 		if r.phase == Run.Phase.CAMP:
 			r.choose(r.offers[0])
 		if r.phase != Run.Phase.SAILING:
@@ -75,7 +75,7 @@ func trial(job: int, wing: int, seed_id: int, rank: int, style: String, help_mar
 
 func _initialize():
 	var args := OS.get_cmdline_user_args()
-	var first := Coast.PER_REGION if args.has("scarlet") else 0
+	var jobs := Coast.PAGES[2] if args.has("scarlet") else Coast.STORY
 	var rank := int(args[0]) if args.size()>0 else 0
 	var seeds := int(args[1]) if args.size()>1 else 4
 	var styles := args[2].split(",") if args.size()>2 and args[2]!="all" else PackedStringArray(STYLES)
@@ -84,7 +84,7 @@ func _initialize():
 	print("format,style,rank,markers,job,wing,seed,win,perfect,hp,damage,hits,blocked,repaired,duration,boss_parries")
 	for style in styles:
 		assert(style in STYLES)
-		for j in range(first,Coast.COUNT):
+		for j in jobs:
 			if style=="boss" and j!=Coast.Job.CORSAIR: continue
 			for wing in Coast.CREW.size():
 				for i in range(1,seeds+1):

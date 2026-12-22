@@ -171,7 +171,8 @@ static func move(r,e: Dictionary,dt: float,delta: float,speed: float):
 				r.effect.emit("miss",e.p,0)
 		Foe.ORE:
 			e.p.x -= speed*delta
-			e.p.y = lerpf(r.ship().y, e.lane,clampf((e.p.x-395)/165.0,0,1))
+			# A vein stays embedded in its cliff, above or below the ship.
+			e.p.y = e.lane+sin(e.t*1.9)*18
 		Foe.MISSILE:
 			e.p.x -= (speed+minf(125,e.t*94))*delta
 			e.p.y = move_toward(e.p.y,r.ship().y,delta*178)
@@ -255,6 +256,7 @@ static func countershot(r, source: Vector2):
 			distance = d
 			nearest = e
 	if nearest.is_empty():
+		r.effect.emit("rebound",source,0)
 		r.charge = mini(100,r.charge+12)
 		r.effect.emit("parry",source,12)
 		return

@@ -120,6 +120,18 @@ func _convoy(t: float):
 			jewel(ship+Vector2.from_angle(angle)*141,4,MINT)
 	if run.coast:
 		var d := run.coast.log
+		if run.coast.job==Coast.Job.TWINS:
+			for i in 2:
+				if not d.boats[i]: continue
+				var boat := Vector2(102,242+235*i+sin(t*1.6+i)*7)
+				draw_line(ship,boat,Color("70442e"),4,true)
+				vessel(4,boat,118,0.07*sin(t+i),Color.WHITE if i==0 else Color("ffcfb3"))
+				meter(Rect2(boat-Vector2(39,70),Vector2(78,14)),d.boats[i]/3.,MINT)
+		if run.coast.job==Coast.Job.SLALOM:
+			unit(0,run.escort()-Vector2(76,0),84,0.08*sin(t*2.7))
+		if run.coast.job==Coast.Job.GLASS:
+			for i in d.lamps:
+				gear(3,run.escort()+Vector2(-55+27*i,62),48)
 		if d.merchant>0:
 			var merchant := Vector2(158,clampf(run.tow_y+125,345,529)+5*sin(t*2))
 			draw_line(merchant,ship,Color("d6a64c"),4)
@@ -169,7 +181,10 @@ func _enemy(e: Dictionary):
 		for i in range(-2,3):
 			var a := p + Vector2(32*i,side*(49+8*abs(i)))
 			draw_line(a,a+Vector2(0,side*(114-10*abs(i))),Color("ffebb2a9"),4,true)
-	if e.get("role","") in ["engine","rear","scout"]:
+	if e.get("role","")=="target":
+		stamp(11,p,116)
+		return
+	if e.get("role","") in ["engine","rear","scout","glass"]:
 		var warning: bool = e.p.x<728
 		var tone := RED if warning else GOLD
 		draw_arc(p,e.r+18,0,TAU,40,tone,4,true)
@@ -178,7 +193,7 @@ func _enemy(e: Dictionary):
 		else:
 			draw_dashed_line(Vector2(728,218),Vector2(728,546),RED,3,14)
 			if not warning:
-				jewel(p+Vector2(0,51),12,MINT)
+				supply(7,p+Vector2(0,47),59)
 	if e.get("role","")=="battery":
 		draw_colored_polygon(PackedVector2Array([p+Vector2(92,-396),p+Vector2(165,-390),p+Vector2(47,30),p-Vector2(58,-33)]),Color("fff1a96e"))
 	if e.kind >= Foe.GUARD:
@@ -249,24 +264,39 @@ func _signal_object(obj: Dictionary, t: float):
 	var p: Vector2 = obj.p
 	var tone := MINT if obj.kind in [Coast.Event.LETTER,Coast.Event.CHAIN] else GOLD
 	match obj.kind:
+		Coast.Event.AID:
+			supply(1,p,96)
+		Coast.Event.BOAT:
+			vessel(4,p,138)
+		Coast.Event.VANE:
+			supply(2,p,95,0.12*sin(t*6))
+		Coast.Event.FLAG:
+			draw_line(p,p+Vector2(0,210),Color("ffbf64ae"),10,true)
+			supply(3,p,108,0.1*sin(t*4))
+			jewel(p-Vector2(0,57),16,PAPER)
+		Coast.Event.RESCUE:
+			var dest := Vector2(102,242 if p.y<365 else 477)
+			draw_dashed_line(p,dest,RED,4,14)
+			vessel(6,p,137)
 		Coast.Event.STAFF:
 			var other := Vector2(p.x,730-p.y)
 			draw_dashed_line(p,other,Color("dbaaee"),6,13)
 			for at in [p,other]:
 				unit(2,at+Vector2(0,21),126,0,Color("f6aeff"))
-			stamp(5,p,93)
+			supply(4,p,93)
 			if not obj.get("ready",false):
 				draw_line(p,p.lerp(other,clampf((1350-p.x)/280.,0,1)),MINT,10,true)
 				return
 		Coast.Event.MAST:
 			vessel(6,p+Vector2(-20,25),160)
+			supply(5,p,82)
 			draw_dashed_line(p,run.ship()-Vector2(0,100),RED,4,12)
 		Coast.Event.LETTER:
 			stamp(0,p,97)
 		Coast.Event.CHAIN:
 			vessel(4,p+Vector2(45,-51),165)
 			draw_dashed_line(p,p+Vector2(0,210),DARK,9,13)
-			stamp(15,p,87)
+			supply(6,p,84)
 		Coast.Event.FUSE,Coast.Event.RIGGING:
 			vessel(6,p+Vector2(-31,45),159,sin(t*3)*0.1)
 		Coast.Event.HARPOON:
@@ -311,6 +341,11 @@ func _effects():
 		var flash := pow(1.0-u, 2)
 		var tone := MINT if f.type == "sun" else GOLD
 		if f.type == "warning" or _special_effect(f.type,p,u):
+			continue
+		if f.type=="rebound":
+			var q := p+Vector2(1130*u,-76*sin(u*PI))
+			draw_line(q-Vector2(86,0),q,MINT,9,true)
+			scarlet(10,q,97,PI)
 			continue
 		if f.type == "turn":
 			draw_arc(p,78+116*u,0,TAU,48,Color(GOLD,flash),7,true)
@@ -365,7 +400,7 @@ func _draw():
 	_desert(t)
 	if run.coast:
 		_obstacles(t)
-		if run.coast.job >= Coast.PER_REGION:
+		if Coast.cliffs(run.coast.job):
 			_connectors()
 	_convoy(t)
 	for e in run.foes:

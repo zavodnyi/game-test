@@ -1,6 +1,7 @@
 extends RefCounted
 ## Scripted routes of the Amber Coast. The two legs have independent formations,
 ## signals and scene changes. Every mandatory target has a fixed time slot.
+const Extra = preload("res://scripts/commissions.gd")
 const C = preload("res://scripts/coast.gd")
 const J = C.Job
 const E = C.Event
@@ -29,10 +30,16 @@ static func plan(r):
 	var id: int = c.job
 	var leg: int = r.leg
 	var second := leg == 1
-	r.duration = LENGTH[id][leg]
 	c.plan = []
+	var roster: String
+	if id in C.SIDE:
+		roster = Extra.plan(r)
+		if roster.is_empty():
+			return
+	else:
+		r.duration = LENGTH[id][leg]
+		roster = WAVES[id][leg]
 	var end: float = r.duration-5.0
-	var roster: String = WAVES[id][leg]
 	match id:
 		J.DEPARTURE:
 			if not second:
@@ -116,7 +123,7 @@ static func plan(r):
 				c.plan = [[8,E.MINE,377],[21,E.GATE,458],[42,E.FUSE,466],[61,E.FUSE,216],[78,E.MINE,377],[99,E.FUSE,392]]
 				r.schedule.append({"at":end+5,"type":F.CORSAIR,"role":"captain"})
 	var groups := roster.split(" ")
-	var spacing: float = {J.DEPARTURE:3.85,J.PASS:3.32,J.MAIL:3.22,J.SWARM:3.86,J.RAMS:2.85,
+	var spacing: float = {J.RETURN:4.7,J.SLALOM:4.05,J.GLASS:3.3,J.DEPARTURE:3.85,J.PASS:3.32,J.MAIL:3.22,J.SWARM:3.86,J.RAMS:2.85,
 		J.DANCE:2.78,J.LOOP:2.74,J.LIGHT:2.7,J.CORSAIR:2.76}.get(id,2.93)
 	var count := roundi(end/spacing)
 	var offset: int = r.rng.randi_range(0,groups.size()-1)
@@ -125,8 +132,9 @@ static func plan(r):
 		var group := groups[(i+offset)%groups.size()]
 		if not i and not leg and id==J.DEPARTURE:
 			group = "1"
-		if second and id==J.SWARM and at>64:
-			group="33"
+		# Do not hide a five-bee formation behind a second random swarm.
+		if id==J.SWARM and absf(at-67.0)<3.2:
+			continue
 		if id==J.LOOP and second and at>84:
 			group = "12" if not c.risky else "41"
 		# Keep space around a precision objective.
@@ -143,6 +151,14 @@ static func enter(r,e: Dictionary,event: Dictionary):
 		return
 	e.role = role
 	match role:
+		"target":
+			e.slope=event.slope
+			e.rear=event.back==1
+			e.p.x=1155+event.back*178
+			e.p.y=389+(e.p.x-381)*e.slope
+			e.hp=1
+			e.max=1
+			e.sealed=false
 		"sniper":
 			# Show a tracer from a distant raider aiming at the trader.
 			var start := Vector2(1150,260 if e.lane<360 else 440)
@@ -172,6 +188,11 @@ static func down(r,e: Dictionary):
 		c.obstacles.append({"kind":E.LETTER,"p":Vector2(maxf(1020,e.p.x),e.p.y),"marked":false})
 		r.effect.emit("free",e.p,0)
 	match e.get("role",""):
+		"scout":
+			if not e.casts:
+				var added := mini(20,100-r.charge)
+				r.charge += added
+				r.effect.emit("parry",e.p,added)
 		"engine","rear":
 			c.found += 1
 			if e.p.x>728:
@@ -184,6 +205,9 @@ static func down(r,e: Dictionary):
 static func mark(r,obj: Dictionary):
 	var c = r.coast
 	var d: Dictionary = c.log
+	if obj.kind>=E.AID:
+		Extra.mark(r,obj)
+		return
 	match obj.kind:
 		E.STAFF:
 			c.found += 1
@@ -225,6 +249,8 @@ static func hurt_merchant(r):
 
 static func hint(r) -> String:
 	var c = r.coast
+	if c.job in C.SIDE:
+		return Extra.hint(r)
 	var t: float = r.time
 	for obj in c.obstacles:
 		if obj.marked:
@@ -244,10 +270,11 @@ static func hint(r) -> String:
 	for e in r.foes:
 		match e.get("role",""):
 			"engine","rear": return "По двигателям! Останови таран до разгона"
-			"scout": return "Сбей разведчицу, иначе она позовёт рой"
+			"scout": return "Сбей разведчицу до сигнала • +20% к вспышке"
 			"battery": return "Батарея в луче! Стреляй по ней"
 	match c.job:
 		J.DEPARTURE:
+			if c.log.aims<3: return "Коснись трёх разных врагов в правой части экрана"
 			if r.leg and t<8: return "Защити торговца! Целься в летящие заряды"
 		J.LOOP:
 			if r.leg and t>83: return "Подкрепление из каньона!" if c.risky else "Маги идут из дюн!"

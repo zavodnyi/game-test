@@ -149,7 +149,7 @@ func _finish(abandon := false):
 	var news := ""
 	if trip.coast:
 		var job := trip.coast.job
-		if not victory and not abandon and not captain.camp.is_empty():
+		if not victory and not abandon and not captain.camp.is_empty() and job not in Coast.KITS:
 			# The checkpoint still owns the gold. Cashing out now would allow
 			# replaying the first half's reward by repeatedly dying after camp.
 			bonus = 0
@@ -157,7 +157,8 @@ func _finish(abandon := false):
 			_go(Page.TALLY)
 			mixer.cue("loss")
 			return
-		captain.camp = {}
+		if job not in Coast.KITS:
+			captain.camp = {}
 		var before := captain.seals
 		captain.seals |= trip.coast.log.seals
 		if victory and trip.coast.mastered():
@@ -167,6 +168,8 @@ func _finish(abandon := false):
 				Coast.Job.CORSAIR: captain.seals |= 32
 		if before != captain.seals:
 			news = "Новая печать в журнале!"
+		if victory and not captain.stars[job] and job in Coast.SIDE.values():
+			news = "В атласе открыты дополнительные задания"
 		if victory and not captain.stars[job] and job in [Coast.Job.MAIL,Coast.Job.TENT]:
 			news = "На верфи открыта " + ("баллиста!" if job==Coast.Job.MAIL else "картечница!")
 	if victory and trip.coast:
@@ -246,9 +249,12 @@ func _action(key: String):
 				if trip.phase==Run.Phase.DELIVERED and at+1<order.size() and (practice or captain.available(order[at+1])):
 					selected = order[at+1]
 			_go(Page.CHART)
-		"region","previous":
+		"index": _go(Page.INDEX)
+		"region","previous","map_0","map_1","map_2","map_3","map_4":
 			toast_time = 0
 			var idx := posmod(Coast.sheet(selected)+(1 if key=="region" else -1),Coast.PAGES.size())
+			if key.begins_with("map_"):
+				idx = key.right(1).to_int()
 			var jobs: Array = Coast.PAGES[idx]
 			selected = jobs[0]
 			for id in jobs:
@@ -257,10 +263,10 @@ func _action(key: String):
 				if not captain.stars[id]: break
 			_go(Page.CHART)
 		"current":
-			selected = captain.unlocked()
+			selected = Coast.SIDE.get(selected,captain.unlocked())
 			_go(Page.CHART)
 		"sail","retry":
-			if not practice and not captain.camp.is_empty():
+			if not practice and not captain.camp.is_empty() and selected not in Coast.KITS:
 				if key=="retry":
 					_continue()
 				else:
@@ -373,10 +379,12 @@ func _back():
 		return
 	match page:
 		Page.PAUSE: _go(Page.SAIL)
+		Page.STOP:
+			if trip.coast and not practice: _go(Page.HOME)
 		Page.SAIL: _go(Page.PAUSE)
 		Page.FORK: _go(Page.STOP)
 		Page.CONFIRM: _go(Page.YARD)
-		Page.ESCORT,Page.REPLACE: _go(Page.CHART)
+		Page.INDEX,Page.ESCORT,Page.REPLACE: _go(Page.CHART)
 		Page.ARSENAL,Page.LOG,Page.SKINS: _go(dock_from)
 		Page.TALLY:
 			if trip.coast:

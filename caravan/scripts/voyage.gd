@@ -104,6 +104,11 @@ var next := 0
 var last_lane := -1
 
 func _init(levels: Array = [0, 0, 0], route_seed: int = 0, challenge := false, job := -1, support := Coast.Ally.SHIELD, arm := 0, trait_id := 0, outfit := 0):
+	if job in Coast.KITS:
+		arm = Coast.KITS[job]
+		trait_id = 0
+		levels = [0,0,0]
+		support = Coast.Ally.SHIELD
 	gun = arm
 	perk = trait_id
 	skin = outfit
@@ -123,13 +128,17 @@ func _init(levels: Array = [0, 0, 0], route_seed: int = 0, challenge := false, j
 	_plan_leg()
 
 func legs() -> int:
-	return 2 if coast else 3
+	return 1 if coast and coast.job in Coast.KITS else 2 if coast else 3
 
 func place() -> int:
 	if not coast:
 		return leg
 	if leg:
 		match coast.job:
+			Coast.Job.MEDIC: return Coast.Place.AQUEDUCT
+			Coast.Job.GLASS: return Coast.Place.BAZAAR
+			Coast.Job.CLOCK: return Coast.Place.ROCKS
+			Coast.Job.TWINS: return Coast.Place.BEACON
 			Coast.Job.DEPARTURE: return Coast.Place.BAZAAR
 			Coast.Job.DANCE: return Coast.Place.HIVE
 			Coast.Job.LOOP: return Coast.Place.NIGHT if coast.risky else Coast.Place.ROCKS
@@ -155,7 +164,7 @@ func _plan_leg() -> void:
 	var formations: Array = WAVES[leg].duplicate()
 	if coast:
 		coast.start_leg(leg)
-		if coast.job in Dispatch.LENGTH:
+		if coast.job in Dispatch.LENGTH or coast.job in Coast.SIDE:
 			Dispatch.plan(self)
 			formations = []
 		else:
@@ -240,6 +249,8 @@ func _finish_leg() -> void:
 	course = CRUISE
 	gold += 20
 	if leg == legs()-1:
+		if coast:
+			coast.log.full = charge==SUN_MAX
 		if coast and not coast.success():
 			phase = Phase.MISSED
 			return
@@ -386,6 +397,11 @@ func _acquire():
 	if not candidate.is_empty() and candidate.hp > 0:
 		fresh_lock = candidate != lock
 		lock = candidate
+		if coast and coast.job==Coast.Job.DEPARTURE and not lock.get("chosen",false) and lock.p.x>575 and to.x>530:
+			lock.chosen=true
+			coast.log.aims += 1
+			if coast.log.aims<=3:
+				effect.emit("signal_ray",lock.p,0)
 	candidate = {}
 	if coast:
 		for obj in coast.obstacles:
@@ -429,7 +445,7 @@ func aimed() -> bool:
 	return not lock.is_empty() and lock.hp > 0
 
 func stop_shooting() -> void:
-	if gun==Gun.BOLT:
+	if gun==Gun.BOLT and not (coast and coast.job==Coast.Job.RANGE and foes.is_empty()):
 		Armory.bolt(self)
 	draw_time = 0
 	candidate = {}
@@ -527,6 +543,13 @@ func _move_enemy(e: Dictionary, dt: float) -> void:
 	var speed: float = SPEED[type] * (1.0 + 0.09 * leg + (0.18 if storm else 0.0))
 	if coast and coast.job >= Coast.Job.WATER:
 		speed *= 1.12 if coast.job < Coast.Job.LIGHT else 1.22
+	if e.get("role","")=="target":
+		e.p.x-=93.0*dt
+		e.p.y=389+(e.p.x-381)*e.slope
+		if e.get("rear",false):
+			e.p.y += (150 if e.slope<0 else -150)*maxf(0,1.0-e.t/2.5)
+		e.vel=(e.p-prev)/dt
+		return
 	if type >= Foe.GUARD:
 		Siege.move(self,e,dt,delta,SPEED[type])
 		return
@@ -636,7 +659,10 @@ func _hit(e: Dictionary, damage: int, cannon: bool) -> void:
 		gold += COINS[e.kind]
 		if e.kind not in Siege.OBJECTS and e.kind not in Siege.PARTS and e.kind != Foe.MISSILE:
 			defeated += 1
-		if e.kind >= Foe.GUARD:
+		if e.get("role","")=="target":
+			coast.found += 1
+			effect.emit("shatter",e.p,0)
+		elif e.kind >= Foe.GUARD:
 			Siege.broken(self,e)
 		if coast:
 			Dispatch.down(self,e)
@@ -696,6 +722,11 @@ func _strike(s: Dictionary) -> bool:
 			continue
 		# A lock is opened by the aimed cannonball fired at this exact target.
 		# Stray shots pass through so a prisoner never blocks an interception.
+		if e.get("role","")=="target":
+			if not s.has("pierced"):
+				continue
+			# The training boards can be hit along the firing line without a lock.
+			s.focused = true
 		if e.get("sealed",false):
 			if not is_same(s.get("key"),e):
 				continue
@@ -780,6 +811,9 @@ func _crossings(dt: float):
 				if not obj.marked:
 					if p.x >= Coast.MARK_LIMIT:
 						continue
+					if obj.kind==Coast.Event.RESCUE:
+						var boat := int(obj.p.y>365)
+						coast.log.boats[boat]=maxi(0,coast.log.boats[boat]-1)
 					Dispatch.miss(self,obj.kind)
 					effect.emit("miss",p,0)
 		coast.obstacles.remove_at(i)
@@ -789,6 +823,12 @@ func step(dt: float) -> void:
 		return
 	time += dt
 	journey += dt
+	if coast and coast.job==Coast.Job.CLOCK:
+		coast.log.sand = maxf(0,coast.log.sand-dt)
+		if not coast.log.sand:
+			release_controls()
+			phase = Phase.MISSED
+			return
 	hull_time = maxf(0, hull_time - dt)
 	loss_time = maxf(0,loss_time-dt)
 	repair_delay = maxf(0,repair_delay-dt)
@@ -839,6 +879,8 @@ func step(dt: float) -> void:
 		if s.has("cloud"):
 			s.range += 1290*dt
 		if not Rect2(-20,-20,1440,770).has_point(s.p) or _strike(s):
+			if coast and coast.job==Coast.Job.RANGE and s.has("pierced") and s.pierced.is_empty():
+				coast.log.missed += 1
 			shots.remove_at(i)
 	for i in range(foes.size()-1, -1, -1):
 		var e := foes[i]
@@ -847,7 +889,15 @@ func step(dt: float) -> void:
 		elif e.p.x <= ship().x + 54 + e.r:
 			foes.remove_at(i)
 			e.hp = 0
-			if e.kind in [Foe.CAGE,Foe.CRYSTAL]:
+			if e.get("role","")=="target":
+				effect.emit("miss",e.p,0)
+				release_controls()
+				phase = Phase.MISSED
+				return
+			elif e.get("role","")=="glass":
+				coast.log.lamps=maxi(0,coast.log.lamps-1)
+				_impact(18)
+			elif e.kind in [Foe.CAGE,Foe.CRYSTAL]:
 				effect.emit("miss",e.p,0)
 			elif e.get("role","")=="pier":
 				Dispatch.hurt_merchant(self)
@@ -870,6 +920,10 @@ func step(dt: float) -> void:
 			threats.remove_at(i)
 			if phase == Phase.WRECK:
 				return
+	if coast and coast.job==Coast.Job.RANGE and bolts>=9 and shots.is_empty() and coast.found<12:
+		release_controls()
+		phase = Phase.MISSED
+		return
 	if next == schedule.size() and foes.is_empty() and threats.is_empty():
 		if not hook.is_empty():
 			danger = {}

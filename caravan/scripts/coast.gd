@@ -1,16 +1,19 @@
 extends RefCounted
 ## Each trip has two legs with a stop for supplies. Gates and pickups follow a
 ## separate authored timeline. A random enemy wave can never replace an objective.
-enum Job { DEPARTURE, PASS, WATER, SWARM, LIGHT, CORSAIR, BRIDGE, ORE, STING, BATTERY, CRYSTAL, KEEP, MAIL, TENT, SILK, RAMS, DANCE, LOOP }
+enum Job { DEPARTURE, PASS, WATER, SWARM, LIGHT, CORSAIR, BRIDGE, ORE, STING, BATTERY, CRYSTAL, KEEP, MAIL, TENT, SILK, RAMS, DANCE, LOOP,
+	MEDIC, GLASS, CLOCK, TWINS, RANGE, SLALOM, RETURN }
 enum Ally { GUNNER, SHIELD, ENGINEER }
-enum Event { GATE, FLASK, LANTERN, MINE, LETTER, CHAIN, HARPOON, FUSE, RIGGING, SAIL, STAFF, MAST }
+enum Event { GATE, FLASK, LANTERN, MINE, LETTER, CHAIN, HARPOON, FUSE, RIGGING, SAIL, STAFF, MAST, AID, BOAT, VANE, FLAG, RESCUE }
 enum Place { PORT, ROCKS, SUN, WELLS, BEACON, HIVE, FORT, AQUEDUCT, MINE, SHRINE, WALL, CAVES, FOUNDRY, BAZAAR, NIGHT }
 # Values of Job are permanent save keys. Only STORY defines their order.
 const STORY := [0,1,12,2,3,13,14,15,16,17,4,5,6,7,8,9,10,11]
-const PAGES := [[0,1,12,2,3,13],[14,15,16,17,4,5],[6,7,8,9,10,11]]
-const PAGE_NAMES := ["Янтарный берег  I","Янтарный берег  II","Алые скалы"]
-const SIDE := {}
-const COUNT := Job.LOOP + 1
+const PAGES := [[0,1,12,2,3,13],[14,15,16,17,4,5],[6,7,8,9,10,11],[18,19,20,21],[22,23,24]]
+const PAGE_NAMES := ["Янтарный берег  I","Янтарный берег  II","Алые скалы","Поручения","Испытания"]
+const SIDE := {Job.MEDIC:Job.MAIL,Job.GLASS:Job.TENT,Job.CLOCK:Job.RAMS,Job.TWINS:Job.LOOP,
+	Job.RANGE:Job.MAIL,Job.SLALOM:Job.PASS,Job.RETURN:Job.LIGHT}
+const KITS := {Job.RANGE:1,Job.SLALOM:2,Job.RETURN:0}
+const COUNT := Job.RETURN + 1
 
 static func sheet(id: int) -> int:
 	for i in PAGES.size():
@@ -19,6 +22,10 @@ static func sheet(id: int) -> int:
 	return 0
 
 static func number(id: int) -> String:
+	if id in KITS:
+		return "И%d"%(id-Job.RANGE+1)
+	if id in SIDE:
+		return "П%d"%(id-Job.MEDIC+1)
 	return str(STORY.find(id)+1)
 
 static func cliffs(id: int) -> bool:
@@ -58,14 +65,23 @@ const HINTS := [
 	"На привале выбери груз или стальное усиление",
 	"Бей по двигателям до красной черты",
 	"Следи за передачей жезла. Нажми на сияющий камень",
-	"Следи за мачтой. На привале будет развилка"
+	"Следи за мачтой. На привале будет развилка",
+	"Сначала забери аптечку, потом коснись лодки",
+	"Тараны разбивают лампы. Бей по двигателям",
+	"Разверни флюгеры, чтобы вернуть запас времени",
+	"Сбей сигнальную ракету, чтобы найти лодку",
+	"Дождись совмещения мишеней и отпусти тетиву",
+	"Наводи прицел на замки перед воротами",
+	"Отражай ракеты точным выстрелом. Вспышка их сжигает"
 ]
 const LABELS := ["Первый караван", "Сухое русло", "Три колодца", "Рой в полдень", "Последний маяк", "Красный корсар",
-	"В тени моста", "Золотые жилы", "Жало нефрита", "Огневые точки", "Хрустальный грот", "Крепость на ходу", "Почтовый вымпел","Бирюзовый тент","Шёлк или сталь","Каменный нос","Пляска ковров","Петля в песке"]
+	"В тени моста", "Золотые жилы", "Жало нефрита", "Огневые точки", "Хрустальный грот", "Крепость на ходу", "Почтовый вымпел","Бирюзовый тент","Шёлк или сталь","Каменный нос","Пляска ковров","Петля в песке",
+	"Лекарь в пути","Стеклодув","Песчаные часы","Братья по ветру","Один выстрел","Слалом","Возврат отправителю"]
 const PLACES := [Place.PORT, Place.ROCKS, Place.WELLS, Place.HIVE, Place.BEACON, Place.FORT,
-	Place.AQUEDUCT, Place.MINE, Place.SHRINE, Place.WALL, Place.CAVES, Place.FOUNDRY, Place.SUN, Place.BAZAAR, Place.NIGHT, Place.ROCKS, Place.NIGHT, Place.SUN]
+	Place.AQUEDUCT, Place.MINE, Place.SHRINE, Place.WALL, Place.CAVES, Place.FOUNDRY, Place.SUN, Place.BAZAAR, Place.NIGHT, Place.ROCKS, Place.NIGHT, Place.SUN,
+	Place.WELLS, Place.NIGHT, Place.SUN, Place.BAZAAR, Place.ROCKS, Place.AQUEDUCT, Place.BEACON]
 const TASKS := [
-	"Прикрой торговца от зарядов.",
+	"Выбери три цели и прикрой груз.",
 	"Отметь прицелом 5 из 8 ворот.",
 	"Доставь 5 из 8 фляг воды.",
 	"Отбей налёт механических ос.",
@@ -82,7 +98,14 @@ const TASKS := [
 	"Защити тюк или прорви заслон.",
 	"Останови 5 из 8 таранов.",
 	"Прерви 5 из 8 ритуалов.",
-	"Сохрани хотя бы одну снасть."
+	"Сохрани хотя бы одну снасть.",
+	"Передай аптечки четырём лодкам.",
+	"Доставь хрупкие лампы.",
+	"Долети, пока не кончился песок.",
+	"Спаси обе лодки и доведи до порта.",
+	"12 мишеней, только 9 болтов.",
+	"Открой 14 из 16 ворот.",
+	"Верни 12 ракет противнику."
 ]
 const MASTERY := [
 	"Сбей два заряда ядром или вспышкой", "Пройди все восемь ворот",
@@ -93,7 +116,9 @@ const MASTERY := [
 	"Разбей все шесть пар", "Взорви котёл за два открытия",
 	"Поймай письмо до второго столба", "Сохрани 75% прочности торговца",
 	"Доставь шёлк без ремонта", "Сбей три тарана до разгона",
-	"Прерви три ритуала подряд", "Не дай задеть мачту"
+	"Прерви три ритуала подряд", "Не дай задеть мачту",
+	"Доставь ещё одну аптечку","Сохрани все пять ламп","Сохрани 20 секунд в запасе",
+	"Проведи обе лодки без урона","Ни одного промаха","Пройди все ворота","Полная вспышка на финише"
 ]
 const CREW := ["Канонерка", "Страж", "Механик"]
 const PERKS := [
@@ -101,7 +126,7 @@ const PERKS := [
 	["Щит раз в 16 секунд", "Вспышка возвращает щит"],
 	["Ремонт 6 ед. за 10 секунд", "Вспышка чинит ещё 8 ед."]
 ]
-const FIRST_CLEAR := [60,75,90,105,120,160,135,150,200,165,180,240,100,150,165,170,180,185]
+const FIRST_CLEAR := [60,75,90,105,120,160,135,150,200,165,180,240,100,150,165,170,180,185,170,180,195,205,140,150,175]
 # Scarlet Cliffs use formation-driven legs instead of the coast clock.
 const SQUADS := [
 	[],[],[],[],[],[],
@@ -137,7 +162,8 @@ const MARK_LIMIT := 470.0
 const GATE_ROOM := 103.0
 
 # Scalar route state is saved at a safe stop with the two RNG states.
-var log := {"early":false,"merchant":0,"silk":3,"mended":false,"sails":0,"breach":0,
+var log := {"aims":0,"kits":0,"lamps":5,"sand":138.0,"boats":[0,0],"bolts":0,"missed":0,"full":false,
+	"early":false,"merchant":0,"silk":3,"mended":false,"sails":0,"breach":0,
 	"fast":0,"chain":0,"best":0,"mast":3,"battery":0,"returned":0,"counter":0,"streak":0,"seals":0}
 var timing := RandomNumberGenerator.new()
 var plan: Array = []
@@ -182,6 +208,8 @@ func scroll(elapsed: float, dt: float):
 		index += 1
 	for obj in obstacles:
 		obj.p.x -= FLIGHT_SPEED * dt
+		if job==Job.SLALOM and not obj.marked and obj.p.x>MARK_LIMIT:
+			obj.p.y=clampf(obj.p.y+sin(elapsed*3.5)*dt*135,202,520)
 		if obj.kind==Event.STAFF and obj.p.x<1070 and not obj.has("ready"):
 			obj.ready = true
 			obj.p.y = 730-obj.p.y
@@ -193,7 +221,14 @@ func success() -> bool:
 	if job in OBJECTIVES:
 		return found >= OBJECTIVES[job][1]
 	match job:
-		Job.DEPARTURE: return log.merchant > 0
+		Job.MEDIC: return found>=4
+		Job.GLASS: return log.lamps>0
+		Job.CLOCK: return log.sand>0
+		Job.TWINS: return log.boats.min()>0
+		Job.RANGE: return found==12
+		Job.SLALOM: return passed>=14
+		Job.RETURN: return log.counter>=12
+		Job.DEPARTURE: return log.merchant > 0 and log.aims>=3
 		Job.RAMS, Job.DANCE: return found >= 5
 		Job.LOOP: return log.mast > 0
 		Job.MAIL: return found > 0
@@ -209,6 +244,13 @@ func mastered() -> bool:
 		return found == OBJECTIVES[job][2]
 	match job:
 		Job.DEPARTURE: return intercepted >= 2
+		Job.MEDIC: return log.kits>0
+		Job.GLASS: return log.lamps==5
+		Job.CLOCK: return log.sand>=20
+		Job.TWINS: return log.boats.min()==3
+		Job.RANGE: return log.missed==0
+		Job.SLALOM: return passed==16
+		Job.RETURN: return log.full
 		Job.RAMS: return log.fast >= 3
 		Job.DANCE: return log.best >= 3
 		Job.LOOP: return log.mast == 3
@@ -231,7 +273,7 @@ func counter() -> String:
 		var goal: Array = OBJECTIVES[job]
 		return "%s  %d / %d" % [goal[0],found,goal[2] if success() else goal[1]]
 	match job:
-		Job.DEPARTURE: return "Заряды %d/2 • Груз %d%%" % [mini(intercepted,2),log.merchant]
+		Job.DEPARTURE: return "Прицел  %d / 3"%log.aims if log.aims<3 else "Заряды %d/2 • Груз %d%%" % [mini(intercepted,2),log.merchant]
 		Job.PASS: return "Ворота  %d / %d" % [passed,5 if passed<5 else 8]
 		Job.WATER: return "Фляги  %d / %d" % [found,5 if found<5 else 8]
 		Job.SWARM: return "Осы за вспышку  %d / 3" % swarm_best
@@ -240,6 +282,13 @@ func counter() -> String:
 		Job.DANCE: return "Ритуалы %d/5  •  Серия %d"%[found,log.chain]
 		Job.LOOP: return "Снасти %d/3"%log.mast
 		Job.CORSAIR: return "Паруса  %d / 3" % log.sails
+		Job.MEDIC: return "Запас %d  •  Лодки %d/4"%[log.kits,found]
+		Job.GLASS: return "Лампы  %d / 5"%log.lamps
+		Job.CLOCK: return "Песок  %d с"%ceili(log.sand)
+		Job.TWINS: return "Лодки  %d/3 • %d/3"%log.boats
+		Job.RANGE: return "Цели %d/12  •  Болты %d"%[found,9-log.bolts]
+		Job.SLALOM: return "Ворота %d / 16"%passed
+		Job.RETURN: return "Отражено %d / 12"%log.counter
 		Job.MAIL: return "Письмо у нас" if found else "Перехвати письмо"
 		Job.TENT: return "Торговец  %d%%" % log.merchant if log.merchant else "Освободи торговца"
 		Job.SILK: return "Крепления  %d / 3"%log.silk if risky else "Заслон  %d / 4"%log.breach

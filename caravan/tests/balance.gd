@@ -94,7 +94,6 @@ func career(wing: int, seed_id: int, video: bool):
 
 func _initialize():
 	var args := OS.get_cmdline_user_args()
-	var first := Coast.PER_REGION if args.has("scarlet") else 0
 	if args.has("career"):
 		print("format,bonus,wing,seed,mission,attempt,win,hull,gun,gem,gold,wallet_before_shop,seconds")
 		for video in [false,true]:
@@ -113,7 +112,8 @@ func _initialize():
 	print("format,rank,cargo,style,mission,wing,seed,win,perfect,hp_pct,gold,kills,seconds,timeout")
 	for style in styles:
 		assert(style in STYLES)
-		for job in range(first,Coast.COUNT):
+		for job in Coast.STORY:
+			if args.has("scarlet") and not Coast.cliffs(job): continue
 			if args.has("forks") and job not in Coast.FORKS:
 				continue
 			for wing in Coast.CREW.size():

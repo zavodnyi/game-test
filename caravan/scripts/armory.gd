@@ -21,6 +21,10 @@ static func bolt(r):
 
 static func fire(r, src: Vector2, dir: Vector2, shot: Dictionary):
 	if r.gun == Gun.BOLT:
+		if r.coast and r.coast.job==r.Coast.Job.RANGE:
+			if r.bolts>=9:
+				return
+			r.coast.log.bolts += 1
 		shot.power = roundi(shot.power*2.7)
 		shot.v = dir*1620
 		shot.pierced = []
@@ -29,14 +33,15 @@ static func fire(r, src: Vector2, dir: Vector2, shot: Dictionary):
 		r.bolts += 1
 		r.shots.append(shot)
 	elif r.gun == Gun.SHOT:
-		r.volley = r.reload*2.42
+		r.volley = r.reload*2.52
 		var pack := {"bees":0}
 		for i in range(-2,3):
 			var pellet := shot.duplicate()
 			pellet.cloud = pack
 			pellet.range = 0.0
 			pellet.v = dir.rotated(i*(0.111 if r.perk==0 else 0.208))*1290
-			pellet.power = roundi(shot.power*(1.13 if not i else 0.64))
+			pellet.power = roundi(shot.power*(1.13 if not i else 0.59))
+			pellet.center = i==0
 			if i:
 				pellet.erase("key")
 			r.shots.append(pellet)
@@ -49,6 +54,10 @@ static func contact(r, s: Dictionary, e: Dictionary) -> int:
 		# Thin wings are vulnerable at close range. At a distance pellets scatter.
 		if e.kind == r.Foe.BEE and s.focused and s.range<555:
 			return maxi(12,s.power)
+		if s.center and s.focused and (e.kind in r.Siege.BOSSES or e.kind in r.Siege.PARTS or e.kind==r.Foe.MORTAR):
+			# Stationary targets never approach the cone. Give the centre
+			# slug a reliable single hit even at a siege distance.
+			return ceili(s.power*1.35)
 		if e.kind == r.Foe.MISSILE and is_same(s.get("key"),e):
 			return maxi(12,s.power)
 		return ceili(s.power*scale)

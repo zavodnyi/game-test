@@ -22,7 +22,7 @@ static func fly(r: Run,style: String,frame: int,random: RandomNumberGenerator):
 				tap(r,r.knot())
 			elif r.remaining<0.24:
 				r.dodge()
-		if Pilot.burst(r):
+		if Pilot.burst(r) and r.coast.job!=C.Job.RETURN:
 			r.sun()
 	if style=="hold":
 		if frame==0 or not r.trigger:
@@ -33,6 +33,9 @@ static func fly(r: Run,style: String,frame: int,random: RandomNumberGenerator):
 			r.stop_shooting()
 			r.steer(Vector2(457,r.ship().y))
 		return
+	if r.coast.job==C.Job.RANGE:
+		if not r.foes.is_empty() and r.foes.front().t<2.1: return
+		if not r.shots.is_empty(): return
 	if r.gun==1 and r.trigger and r.draw_time>=Run.Armory.windup(r):
 		r.stop_shooting()
 	if frame%(20 if exact else 45 if casual else 33)!=0:

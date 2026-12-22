@@ -14,6 +14,9 @@ static func priority(r: Run) -> Vector2:
 	var signal_at := marker(r)
 	if signal_at != Vector2.ZERO:
 		return signal_at
+	for e in r.foes:
+		if e.kind==Run.Foe.MISSILE and e.p.x<1180 and r.coast.job==Coast.Job.RETURN:
+			return e.p
 	return enemy(r)
 
 static func enemy(r: Run) -> Vector2:
@@ -28,7 +31,7 @@ static func burst(r: Run) -> bool:
 	for e in r.foes:
 		if e.kind == Run.Foe.BEE and e.p.x < 1300 and e.hp > 0:
 			bees += 1
-	if r.charge < 100:
+	if r.charge < 100 or r.coast.job==Coast.Job.RETURN:
 		return false
 	if r.coast.job == Coast.Job.SWARM and r.coast.swarm_best < 3:
 		return bees >= 3
@@ -49,6 +52,12 @@ static func direct(r: Run, response_delay := 0.0):
 		if not r.threats.is_empty():
 			r.steer(r.threats[0].p)
 			r.sun()
+			return
+	if r.coast.job==Coast.Job.RANGE:
+		if not r.foes.is_empty() and r.foes.front().t<2.1: return
+		if not r.shots.is_empty(): return
+		if r.trigger:
+			r.stop_shooting()
 			return
 	var target := priority(r)
 	if target != Vector2.ZERO:

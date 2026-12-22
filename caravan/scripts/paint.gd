@@ -5,6 +5,7 @@ const SANS: Font = preload("res://art/RussoOne.ttf")
 const SERIF: Font = preload("res://art/Alegreya.ttf")
 const SAILS = preload("res://art/sails.png")
 const GUNS = preload("res://art/guns.png")
+const SUPPLIES = preload("res://art/supplies.png")
 const STAMPS = preload("res://art/stamps.png")
 const ITEMS = preload("res://art/items.png")
 const SUNSHIP = preload("res://art/sunship.png")
@@ -142,3 +143,6 @@ func weapon(id: int,pos: Vector2,w: float, angle:=0.0,color:=Color.WHITE):
 	for frame: Rect2 in frames[id]:
 		draw_texture_rect_region(GUNS,Rect2(frame.position-Vector2(origin,251),frame.size),frame,color)
 	draw_set_transform(Vector2.ZERO)
+
+func supply(id: int, pos: Vector2, width: float, angle:=0.0):
+	_sprite(SUPPLIES,Rect2(id%3*418+2,id/3*418+2,414,414),pos,width,angle,Color.WHITE)
