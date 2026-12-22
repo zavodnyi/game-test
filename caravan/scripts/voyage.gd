@@ -130,6 +130,9 @@ func place() -> int:
 		return leg
 	if leg:
 		match coast.job:
+			Coast.Job.DEPARTURE: return Coast.Place.BAZAAR
+			Coast.Job.DANCE: return Coast.Place.HIVE
+			Coast.Job.LOOP: return Coast.Place.NIGHT if coast.risky else Coast.Place.ROCKS
 			Coast.Job.MAIL: return Coast.Place.BEACON
 			Coast.Job.SILK: return Coast.Place.BAZAAR if coast.risky else Coast.Place.ROCKS
 	if coast.job==Coast.Job.CORSAIR and not leg:
@@ -197,6 +200,14 @@ func progress() -> float:
 		var last: float = coast.plan.back()[0]
 		fraction = minf(fraction, time / (last + 5.7))
 	return fraction
+
+func water_repair() -> bool:
+	if phase!=Phase.CAMP or not coast or coast.job!=Coast.Job.WATER or coast.found<2 or hp>=max_hp or coast.log.mended:
+		return false
+	coast.found-=2
+	coast.log.mended = true
+	hp = mini(max_hp,hp+35)
+	return true
 
 func choose(mod: int, risky := false) -> void:
 	if phase != Phase.CAMP or not offers.has(mod):
@@ -378,6 +389,8 @@ func _acquire():
 	candidate = {}
 	if coast:
 		for obj in coast.obstacles:
+			if obj.kind==Coast.Event.STAFF and not obj.get("ready",false):
+				continue
 			if obj.kind == Coast.Event.MINE or obj.marked or obj.p.x < Coast.MARK_LIMIT:
 				continue
 			var offset := to.distance_to(obj.p)
@@ -398,6 +411,11 @@ func _acquire():
 func _mark(obj: Dictionary):
 	obj.marked = true
 	effect.emit("signal_ray",obj.p,0)
+	if obj.kind==Coast.Event.LANTERN and coast.job==Coast.Job.LIGHT:
+		var battery := _spawn(Foe.MORTAR,1155)
+		battery.role = "battery"
+		battery.lane = 730-obj.p.y
+		battery.p.y = battery.lane
 	if obj.kind>Coast.Event.MINE:
 		Dispatch.mark(self,obj)
 	elif obj.kind == Coast.Event.GATE:
@@ -512,6 +530,17 @@ func _move_enemy(e: Dictionary, dt: float) -> void:
 	if type >= Foe.GUARD:
 		Siege.move(self,e,dt,delta,SPEED[type])
 		return
+	if e.get("role","") in ["engine","rear"]:
+		# Two engines line up in the same lane before the final rush.
+		e.p.y = move_toward(prev.y,389.0,dt*144.0)
+		e.p.x -= (126.0 if prev.x>728 else 286.0)*delta
+		e.vel=(e.p-prev)/dt
+		return
+	if e.get("role","")=="scout" and e.casts==0 and e.p.x<762:
+		e.casts=1
+		for i in 2:
+			_spawn(Foe.BEE,1144+i*90)
+		effect.emit("warning",e.p,0)
 	var waypoint: float = 1020 if boss else e.hold
 	if (boss or (type == Foe.SORCERER and e.casts < 2)) and prev.x < waypoint:
 		e.cd -= delta
@@ -832,7 +861,9 @@ func step(dt: float) -> void:
 		var orb := threats[i]
 		orb.p += orb.v * dt
 		if orb.p.x < ship().x + 98:
-			if absf(orb.p.y - ship().y) < 87:
+			if orb.get("trader",false):
+				Dispatch.hurt_merchant(self)
+			elif absf(orb.p.y - ship().y) < 87:
 				if not orb.salvo.hit:
 					orb.salvo.hit = true
 					_impact(orb.damage)

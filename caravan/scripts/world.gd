@@ -163,14 +163,27 @@ func _enemy(e: Dictionary):
 		draw_arc(p,e.r+7,0,TAU,32,Color("acffffdb"),3,true)
 	if e.hit > 0.04:
 		tint = Color(1.7,1.35,1.1)
-	if e.kind >= Foe.GUARD:
-		_cliff_enemy(e,tint)
-		return
+
 	if boss and e.get("turn",0) > 0:
 		var side := 1.0 if e.flank == Run.HIGH else -1.0
 		for i in range(-2,3):
 			var a := p + Vector2(32*i,side*(49+8*abs(i)))
 			draw_line(a,a+Vector2(0,side*(114-10*abs(i))),Color("ffebb2a9"),4,true)
+	if e.get("role","") in ["engine","rear","scout"]:
+		var warning: bool = e.p.x<728
+		var tone := RED if warning else GOLD
+		draw_arc(p,e.r+18,0,TAU,40,tone,4,true)
+		if e.get("role","")=="scout":
+			text("!",p.x,p.y-78,28,GOLD,6)
+		else:
+			draw_dashed_line(Vector2(728,218),Vector2(728,546),RED,3,14)
+			if not warning:
+				jewel(p+Vector2(0,51),12,MINT)
+	if e.get("role","")=="battery":
+		draw_colored_polygon(PackedVector2Array([p+Vector2(92,-396),p+Vector2(165,-390),p+Vector2(47,30),p-Vector2(58,-33)]),Color("fff1a96e"))
+	if e.kind >= Foe.GUARD:
+		_cliff_enemy(e,tint)
+		return
 	if e.get("role","")=="courier":
 		vessel(5,p,163,0.04*sin(e.t*3),tint)
 		stamp(0,p-Vector2(0,90),55)
@@ -236,6 +249,18 @@ func _signal_object(obj: Dictionary, t: float):
 	var p: Vector2 = obj.p
 	var tone := MINT if obj.kind in [Coast.Event.LETTER,Coast.Event.CHAIN] else GOLD
 	match obj.kind:
+		Coast.Event.STAFF:
+			var other := Vector2(p.x,730-p.y)
+			draw_dashed_line(p,other,Color("dbaaee"),6,13)
+			for at in [p,other]:
+				unit(2,at+Vector2(0,21),126,0,Color("f6aeff"))
+			stamp(5,p,93)
+			if not obj.get("ready",false):
+				draw_line(p,p.lerp(other,clampf((1350-p.x)/280.,0,1)),MINT,10,true)
+				return
+		Coast.Event.MAST:
+			vessel(6,p+Vector2(-20,25),160)
+			draw_dashed_line(p,run.ship()-Vector2(0,100),RED,4,12)
 		Coast.Event.LETTER:
 			stamp(0,p,97)
 		Coast.Event.CHAIN:

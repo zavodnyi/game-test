@@ -13,6 +13,7 @@ static func tap(r, to: Vector2):
 
 static func fly(r: Run,style: String,frame: int,random: RandomNumberGenerator):
 	var exact := style=="precise"
+	var casual := style=="mixed"
 	if frame%15==0:
 		if r.can_dodge():
 			if r.hook.is_empty() or r.hook.has("attack") or style in ["hold","spam"]:
@@ -34,11 +35,11 @@ static func fly(r: Run,style: String,frame: int,random: RandomNumberGenerator):
 		return
 	if r.gun==1 and r.trigger and r.draw_time>=Run.Armory.windup(r):
 		r.stop_shooting()
-	if frame%(20 if exact else 33)!=0:
+	if frame%(20 if exact else 45 if casual else 33)!=0:
 		return
 	var to := Pilot.priority(r)
-	var error := 0.0 if exact else 81.0
-	if not exact and random.randf() < 0.12:
+	var error := 0.0 if exact else 105.0 if casual else 81.0
+	if not exact and random.randf() < (0.20 if casual else 0.12):
 		r.stop_shooting()
 		return
 	if to==Vector2.ZERO:

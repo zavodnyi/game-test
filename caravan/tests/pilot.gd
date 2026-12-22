@@ -5,6 +5,7 @@ const Coast = preload("res://scripts/coast.gd")
 
 static func marker(r: Run) -> Vector2:
 	for obj in r.coast.obstacles:
+		if obj.kind == Coast.Event.STAFF and not obj.get("ready",false): continue
 		if obj.kind != Coast.Event.MINE and not obj.marked and Coast.MARK_LIMIT <= obj.p.x and obj.p.x < 1040:
 			return obj.p
 	return Vector2.ZERO

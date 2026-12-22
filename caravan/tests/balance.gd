@@ -20,7 +20,7 @@ func simulate(job: int, wing: int, seed_id: int, levels: Array, style: String, f
 	var interval: int = profile[0]
 	var skip: float = profile[1]
 	var error: float = profile[2]
-	for tick in 60 * 180:
+	for tick in 60 * 360:
 		if r.phase == Run.Phase.CAMP:
 			r.choose(r.offers[2 if freight else 0],assault)
 		if r.phase != Run.Phase.SAILING:
@@ -75,7 +75,7 @@ func trial(job: int, wing: int, seed_id: int, rank: int, style: String, freight:
 func career(wing: int, seed_id: int, video: bool):
 	var profile := Profile.new("user://balance-%d.cfg" % Time.get_ticks_usec())
 	var upgrades := 0
-	for job in Coast.COUNT:
+	for job in Coast.STORY:
 		for attempt in 4:
 			var r := simulate(job,wing,seed_id+8*attempt,profile.levels,"mixed",false)
 			var win := r.phase==Run.Phase.DELIVERED

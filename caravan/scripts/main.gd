@@ -279,6 +279,12 @@ func _action(key: String):
 			_go({"arsenal":Page.ARSENAL,"log":Page.LOG,"skins":Page.SKINS}[key])
 		"dock_back": _go(dock_from)
 		"camp": _go(Page.STOP)
+		"water":
+			if page==Page.STOP and trip.water_repair():
+				if not practice:
+					captain.camp = Mooring.capture(trip)
+					_save()
+				mixer.cue("pickup")
 		"detour","assault":
 			if page == Page.FORK:
 				_choose(key=="assault")

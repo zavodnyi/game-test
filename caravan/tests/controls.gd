@@ -56,6 +56,9 @@ func controls() -> bool:
 	check(not r.trigger and not r.dodge(),"a held thumb cannot prepare a dodge")
 	r._spawn(Run.Foe.RAM,910)
 	var enemy: Dictionary = r.foes.front()
+	# Isolate touch timing from the randomly selected arrival lane.
+	enemy.lane = Run.CRUISE
+	enemy.p = Vector2(843,Run.CRUISE)
 	touch(1,enemy.p,true)
 	check(game.pointer == 1 and r.trigger and r.aimed() and r.shots.size()==1,"touch starts focused fire")
 	var previous_aim := r.aim

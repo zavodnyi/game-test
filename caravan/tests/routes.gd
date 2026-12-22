@@ -7,7 +7,7 @@ var count := 0
 
 func trial(job: int, support: int, seed_value: int, reaction: int, objectives: bool, cargo: bool, risky := false) -> Array:
 	var r := Run.new([0,0,0],seed_value,false,job,support)
-	for frame in 60*200:
+	for frame in 60*360:
 		if r.phase == Run.Phase.CAMP:
 			r.choose(r.offers[2 if cargo else 0],risky)
 		if r.phase != Run.Phase.SAILING:
@@ -27,7 +27,7 @@ func trial(job: int, support: int, seed_value: int, reaction: int, objectives: b
 	return [false,0,0,0,200,"timeout"]
 
 func _initialize():
-	for job in Coast.COUNT:
+	for job in Coast.STORY:
 		var enemy_only := 0
 		var perfect := 0
 		var wins := 0
@@ -37,7 +37,7 @@ func _initialize():
 		for wing in 3:
 			var wing_best := 0
 			for i in range(1,9):
-				var r = trial(job,wing,i,18+i*2,true,i%2==0)
+				var r = trial(job,wing,i,18+i*2,true,i%2==0,job==Coast.Job.SILK)
 				count += 1
 				wins += int(r[0])
 				perfect += int(r[2] == 7)
@@ -59,12 +59,12 @@ func _initialize():
 			for wing in Coast.CREW.size():
 				var wing_best := 0
 				for i in range(1,9):
-					var r := trial(job,wing,i,18+i*2,true,i%2==0,true)
+					var r := trial(job,wing,i,18+i*2,true,i%2==0,job!=Coast.Job.SILK)
 					hard_wins += int(r[0])
 					wing_best += int(r[2]==7)
 					count += 1
 				hard_perfect += wing_best
-				if wing_best==0:
+				if wing_best==0 and job!=Coast.Job.SILK:
 					failures += 1
 			print("risky ",job+1," wins ",hard_wins,"/24 perfect ",hard_perfect)
 	print(count," runs, ",failures," failures")

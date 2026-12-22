@@ -1,16 +1,16 @@
 extends RefCounted
 ## Each trip has two legs with a stop for supplies. Gates and pickups follow a
 ## separate authored timeline. A random enemy wave can never replace an objective.
-enum Job { DEPARTURE, PASS, WATER, SWARM, LIGHT, CORSAIR, BRIDGE, ORE, STING, BATTERY, CRYSTAL, KEEP, MAIL, TENT, SILK }
+enum Job { DEPARTURE, PASS, WATER, SWARM, LIGHT, CORSAIR, BRIDGE, ORE, STING, BATTERY, CRYSTAL, KEEP, MAIL, TENT, SILK, RAMS, DANCE, LOOP }
 enum Ally { GUNNER, SHIELD, ENGINEER }
-enum Event { GATE, FLASK, LANTERN, MINE, LETTER, CHAIN, HARPOON, FUSE, RIGGING, SAIL }
+enum Event { GATE, FLASK, LANTERN, MINE, LETTER, CHAIN, HARPOON, FUSE, RIGGING, SAIL, STAFF, MAST }
 enum Place { PORT, ROCKS, SUN, WELLS, BEACON, HIVE, FORT, AQUEDUCT, MINE, SHRINE, WALL, CAVES, FOUNDRY, BAZAAR, NIGHT }
 # Values of Job are permanent save keys. Only STORY defines their order.
-const STORY := [0,1,12,2,3,13,14,4,5,6,7,8,9,10,11]
-const PAGES := [[0,1,12,2,3,13],[14,4,5],[6,7,8,9,10,11]]
+const STORY := [0,1,12,2,3,13,14,15,16,17,4,5,6,7,8,9,10,11]
+const PAGES := [[0,1,12,2,3,13],[14,15,16,17,4,5],[6,7,8,9,10,11]]
 const PAGE_NAMES := ["Янтарный берег  I","Янтарный берег  II","Алые скалы"]
 const SIDE := {}
-const COUNT := Job.SILK + 1
+const COUNT := Job.LOOP + 1
 
 static func sheet(id: int) -> int:
 	for i in PAGES.size():
@@ -30,6 +30,9 @@ const DETOUR_HEAL := 20
 const RISK_BONUS := 85
 # The choice applies to the second leg only, independently of the camp card.
 const FORKS := {
+	Job.LOOP: [
+		["Каньон","Впереди тараны", "У выхода жди магов",0],
+		["Дюны","Маги и засады", "У выхода жди тараны",3]],
 	Job.SILK: [
 		["Сталь","Против щитоносцев", "Урон орудия +20%",0],
 		["Шёлк","Убереги тюк от налётов", "Без ремонта за звезду",3]],
@@ -52,18 +55,21 @@ const HINTS := [
 	"Сбивай ракеты и береги вспышку для пушек",
 	"Ищи красный вымпел. Сбей парус и коснись письма",
 	"Сбей цепь. Защити бирюзовый тент и грузы",
-	"На привале выбери груз или стальное усиление"
+	"На привале выбери груз или стальное усиление",
+	"Бей по двигателям до красной черты",
+	"Следи за передачей жезла. Нажми на сияющий камень",
+	"Следи за мачтой. На привале будет развилка"
 ]
 const LABELS := ["Первый караван", "Сухое русло", "Три колодца", "Рой в полдень", "Последний маяк", "Красный корсар",
-	"В тени моста", "Золотые жилы", "Жало нефрита", "Огневые точки", "Хрустальный грот", "Крепость на ходу", "Почтовый вымпел","Бирюзовый тент","Шёлк или сталь"]
+	"В тени моста", "Золотые жилы", "Жало нефрита", "Огневые точки", "Хрустальный грот", "Крепость на ходу", "Почтовый вымпел","Бирюзовый тент","Шёлк или сталь","Каменный нос","Пляска ковров","Петля в песке"]
 const PLACES := [Place.PORT, Place.ROCKS, Place.WELLS, Place.HIVE, Place.BEACON, Place.FORT,
-	Place.AQUEDUCT, Place.MINE, Place.SHRINE, Place.WALL, Place.CAVES, Place.FOUNDRY, Place.SUN, Place.BAZAAR, Place.NIGHT]
+	Place.AQUEDUCT, Place.MINE, Place.SHRINE, Place.WALL, Place.CAVES, Place.FOUNDRY, Place.SUN, Place.BAZAAR, Place.NIGHT, Place.ROCKS, Place.NIGHT, Place.SUN]
 const TASKS := [
-	"Доведи караван до перевала.",
+	"Прикрой торговца от зарядов.",
 	"Отметь прицелом 5 из 8 ворот.",
-	"Наведи прицел на 5 из 8 фляг.",
+	"Доставь 5 из 8 фляг воды.",
 	"Отбей налёт механических ос.",
-	"Отметь прицелом 4 из 6 огней.",
+	"Зажги 4 огня и разбей 3 батареи.",
 	"Победи корсара у крепости.",
 	"Освободи 4 из 6 пленников.",
 	"Разбей 5 из 8 золотых жил.",
@@ -73,7 +79,10 @@ const TASKS := [
 	"Разбей пушки и взорви котёл.",
 	"Останови курьера и забери письмо.",
 	"Доведи торговца до причала.",
-	"Защити тюк или прорви заслон."
+	"Защити тюк или прорви заслон.",
+	"Останови 5 из 8 таранов.",
+	"Прерви 5 из 8 ритуалов.",
+	"Сохрани хотя бы одну снасть."
 ]
 const MASTERY := [
 	"Сбей два заряда ядром или вспышкой", "Пройди все восемь ворот",
@@ -83,7 +92,8 @@ const MASTERY := [
 	"Увернись от каждого удара жала", "Уничтожь все шесть мортир",
 	"Разбей все шесть пар", "Взорви котёл за два открытия",
 	"Поймай письмо до второго столба", "Сохрани 75% прочности торговца",
-	"Доставь шёлк без ремонта"
+	"Доставь шёлк без ремонта", "Сбей три тарана до разгона",
+	"Прерви три ритуала подряд", "Не дай задеть мачту"
 ]
 const CREW := ["Канонерка", "Страж", "Механик"]
 const PERKS := [
@@ -91,16 +101,10 @@ const PERKS := [
 	["Щит раз в 16 секунд", "Вспышка возвращает щит"],
 	["Ремонт 6 ед. за 10 секунд", "Вспышка чинит ещё 8 ед."]
 ]
-const FIRST_CLEAR := [60,75,90,105,120,160,135,150,200,165,180,240,100,150,165]
-# Same enemy codes as the original voyage. The final group of mission 6
-# contains a single captain so that reinforcements follow the boss's rhythm.
+const FIRST_CLEAR := [60,75,90,105,120,160,135,150,200,165,180,240,100,150,165,170,180,185]
+# Scarlet Cliffs use formation-driven legs instead of the coast clock.
 const SQUADS := [
-	[["1","11","3","21","31","2","113","211","41","22"], ["11","21","13","2","41","32","231","211","42","221"]],
-	[["13","1","12","31","22","11","4","13","23","41"], ["21","4","13","11","31","24","32","11","24","41"]],
-	[["2","11","21","3","42","11","31","23","22","114"], ["31","12","24","21","33","221","113","14","23","224"]],
-	[["31","133","33","4","33333","23","31","13","33333","21"], ["33","433","21","333333","23","331","13","33333","23","43"]],
-	[["21","23","4","131","42","13","231","14","22","214"], ["13","22","431","23","24","31","113","223","44","221"]],
-	[["11","31","22","41","431","22","113","24","313","42","224"], ["231","44","22","341","211","42","6"]],
+	[],[],[],[],[],[],
 	[["7","11","3","21","31","7","22","13","14","11"], ["13","71","2","21","13","43","71","32","111","23"]],
 	[["31","11","22","7","133","21","43","11","71","12"], ["71","13","7","111","21","44","71","33","21","17"]],
 	[["9","111","29","7","81","33","92","41","19","73"], ["19","71","22","39","81","S"]],
@@ -119,27 +123,7 @@ const OBJECTIVES := {
 # [second, kind, height]. Mines track the convoy until the warning appears.
 # Their approach time varies separately from formation / lane randomness.
 const EVENTS := [
-	[[],[[10,3,377]]],
-	[
-		[[1,0,320],[8,0,490],[15,0,235],[22,0,440]],
-		[[1,0,500],[8,0,225],[11.5,3,377],[15,0,415],[22,0,260]]
-	],
-	[
-		[[1,1,285],[8,1,505],[11,3,377],[15,1,240],[22,1,465]],
-		[[1,1,485],[5,3,377],[8,1,220],[15,1,450],[18,3,377],[22,1,300]]
-	],
-	[
-		[[7,3,377],[23,3,377]],
-		[[15,3,377]]
-	],
-	[
-		[[1,2,490],[6,0,265],[10,2,255],[15,3,377],[19,2,520],[24,0,370]],
-		[[1,0,250],[5,2,220],[9,3,377],[13,2,470],[18,0,285],[23,2,245],[26,3,377]]
-	],
-	[
-		[[1,0,480],[7,3,377],[12,0,265],[17,3,377],[23,0,475]],
-		[[6,3,377]]
-	],
+	[],[],[],[],[],[],
 	[[[6,0,292],[18,0,468]],[[6,0,485],[18,0,267]]],
 	[[[13,3,377]],[[10,3,377]]],
 	[[[12,3,377],[23,3,377]],[]],
@@ -154,7 +138,7 @@ const GATE_ROOM := 103.0
 
 # Scalar route state is saved at a safe stop with the two RNG states.
 var log := {"early":false,"merchant":0,"silk":3,"mended":false,"sails":0,"breach":0,
-	"returned":0,"counter":0,"streak":0,"seals":0}
+	"fast":0,"chain":0,"best":0,"mast":3,"battery":0,"returned":0,"counter":0,"streak":0,"seals":0}
 var timing := RandomNumberGenerator.new()
 var plan: Array = []
 var job: int
@@ -185,7 +169,7 @@ func _init(id: int, route_seed: int):
 func start_leg(leg: int):
 	obstacles.clear()
 	index = 0
-	plan = EVENTS[job][leg].duplicate(true) if job < EVENTS.size() else []
+	plan = EVENTS[job][leg].duplicate(true) if cliffs(job) else []
 	for event in plan:
 		if event[1] == Event.MINE:
 			# On the pass wait until both ships have cleared the preceding gate.
@@ -198,6 +182,9 @@ func scroll(elapsed: float, dt: float):
 		index += 1
 	for obj in obstacles:
 		obj.p.x -= FLIGHT_SPEED * dt
+		if obj.kind==Event.STAFF and obj.p.x<1070 and not obj.has("ready"):
+			obj.ready = true
+			obj.p.y = 730-obj.p.y
 
 func settled() -> bool:
 	return obstacles.is_empty() and index == plan.size()
@@ -206,12 +193,15 @@ func success() -> bool:
 	if job in OBJECTIVES:
 		return found >= OBJECTIVES[job][1]
 	match job:
+		Job.DEPARTURE: return log.merchant > 0
+		Job.RAMS, Job.DANCE: return found >= 5
+		Job.LOOP: return log.mast > 0
 		Job.MAIL: return found > 0
 		Job.TENT: return log.merchant > 0
 		Job.SILK: return log.silk > 0 if risky else log.breach >= 4
 		Job.PASS: return passed >= 5
 		Job.WATER: return found >= 5
-		Job.LIGHT: return found >= 4
+		Job.LIGHT: return found >= 4 and log.battery >= 3
 	return true
 
 func mastered() -> bool:
@@ -219,6 +209,9 @@ func mastered() -> bool:
 		return found == OBJECTIVES[job][2]
 	match job:
 		Job.DEPARTURE: return intercepted >= 2
+		Job.RAMS: return log.fast >= 3
+		Job.DANCE: return log.best >= 3
+		Job.LOOP: return log.mast == 3
 		Job.MAIL: return log.early
 		Job.TENT: return log.merchant >= 75
 		Job.SILK: return risky and log.silk > 0 and not log.mended
@@ -238,11 +231,14 @@ func counter() -> String:
 		var goal: Array = OBJECTIVES[job]
 		return "%s  %d / %d" % [goal[0],found,goal[2] if success() else goal[1]]
 	match job:
-		Job.DEPARTURE: return "Перехваты  %d / 2" % mini(intercepted,2)
+		Job.DEPARTURE: return "Заряды %d/2 • Груз %d%%" % [mini(intercepted,2),log.merchant]
 		Job.PASS: return "Ворота  %d / %d" % [passed,5 if passed<5 else 8]
 		Job.WATER: return "Фляги  %d / %d" % [found,5 if found<5 else 8]
 		Job.SWARM: return "Осы за вспышку  %d / 3" % swarm_best
-		Job.LIGHT: return "Огни  %d / %d" % [found,4 if found<4 else 6]
+		Job.LIGHT: return "Огни %d/6  •  Батареи %d/3" % [found,log.battery]
+		Job.RAMS: return "Тараны %d/5  •  Рано %d/3"%[found,log.fast]
+		Job.DANCE: return "Ритуалы %d/5  •  Серия %d"%[found,log.chain]
+		Job.LOOP: return "Снасти %d/3"%log.mast
 		Job.CORSAIR: return "Паруса  %d / 3" % log.sails
 		Job.MAIL: return "Письмо у нас" if found else "Перехвати письмо"
 		Job.TENT: return "Торговец  %d%%" % log.merchant if log.merchant else "Освободи торговца"

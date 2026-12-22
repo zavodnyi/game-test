@@ -1,6 +1,7 @@
 extends "res://scripts/panels.gd"
 
 const Profile = preload("res://scripts/profile.gd")
+const ISLANDS = preload("res://art/islands.png")
 const SAIL := Color("f5ac30")
 const SEA := Color("097a7c")
 const LIGHT_BLUE := Color("ace0dd")
@@ -151,8 +152,10 @@ func _chart():
 	var region := Coast.sheet(selected)
 	var jobs: Array = Coast.PAGES[region]
 	var cliffs := Coast.cliffs(selected)
-	var hue: Color = Color.WHITE if region==0 or cliffs else Color("ffc5b4")
-	draw_texture_rect(SCARLET if cliffs else CHART,bounds(),false,hue)
+	if region==0 or cliffs:
+		draw_texture_rect(SCARLET if cliffs else CHART,bounds(),false)
+	else:
+		draw_texture_rect_region(ISLANDS,bounds(),Rect2(0,1 if region==1 else 667,1182,660))
 	for j in 17:
 		var light := sin(2.5*timer+j*4.4)
 		var here := Vector2(1126+fmod(j*123.7,145.0),399+fmod(j*58.1,100))
@@ -459,7 +462,15 @@ func _camp():
 		button(key,"Рискнуть" if rich else "Выбрать",x,551,215,62,SAIL if rich else SEA,25)
 		zone(key,r)
 	var onward: String = Coast.TASKS[trip.coast.job] if trip.coast else "Впереди  •  "+Run.NAMES[trip.leg+1]
-	text(onward,640,664,24,PAPER,5)
+	if trip.coast and trip.coast.job==Coast.Job.WATER:
+		var reserve := trip.coast.found
+		text("Вода  %d / 5    •    Корпус  %d / %d"%[reserve,trip.hp,trip.max_hp],402,656,24,PAPER,5)
+		if trip.hp<trip.max_hp and reserve>=2 and not trip.coast.log.mended:
+			button("water","2 фляги за ремонт +35",916,655,403,62,SEA,22)
+		else:
+			text("Доставь не меньше пяти фляг",916,655,21,GOLD,4)
+	else:
+		text(onward,640,664,24,PAPER,5)
 
 func _fork():
 	veil()
