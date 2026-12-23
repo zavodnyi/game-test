@@ -1,9 +1,6 @@
 extends "res://scripts/cliff_world.gd"
 ## Drawn silhouettes identify each region. Attack cues, hit circles and
 ## the short flash of an aimed hit stay identical across the campaign.
-const TRIBES = preload("res://art/tribes.png")
-const OUTLAWS = preload("res://art/outlaws.png")
-const ENGINES = preload("res://art/engines.png")
 const OUTLAW := {
 	Foe.DRAGON:Rect2(0,0,496,512),Foe.QUEEN:Rect2(497,0,526,512),
 	Foe.ANCHOR:Rect2(1024,0,512,512),Foe.STONE:Rect2(0,512,500,512),
@@ -16,11 +13,11 @@ const CLANS := [0,2,1,0,0,1,3,2,3,2,2,2,3,1,1,0,3]
 const MODULE := {Foe.DECOY:0,Foe.MIRROR:1,Foe.RUNE:2,Foe.WALL:4}
 
 func _device(id: int,p: Vector2,w: float,angle:=0.,tint:=Color.WHITE):
-	_sprite(ENGINES,GADGETS[id],p,w,angle,tint)
+	_sprite(tex("engines"),GADGETS[id],p,w,angle,tint)
 
 func _summit(canvas: Rect2,t: float,scene: int,light: Color):
 	var lava := scene==Coast.Place.VOLCANO
-	draw_texture_rect_region(CALDERA,canvas,Rect2(0,630 if lava else 2,1254,621),light)
+	draw_texture_rect_region(tex("caldera"),canvas,Rect2(0,630 if lava else 2,1254,621),light)
 	if not lava:
 		_shimmer(t,scene)
 		return
@@ -43,7 +40,7 @@ func _raider(e: Dictionary, w: float, tint: Color):
 		if e.get("role","") in ["front","back"]:
 			draw_dashed_line(p,run.muzzle(),Color(GOLD,.6),3,10)
 	var frame := Rect2(role*313.5+2,clan*313.5+2,309,309)
-	_sprite(TRIBES,frame,p+Vector2(45*e.hit,0),w*1.12,a,tint)
+	_sprite(tex("tribes"),frame,p+Vector2(45*e.hit,0),w*1.12,a,tint)
 	if e.kind==Foe.SORCERER and e.casts<2 and e.cd<.65:
 		jewel(p-Vector2(w*.34,0),20-17*e.cd,Color("ffa7ff"))
 
@@ -124,7 +121,7 @@ func _summit_enemy(e: Dictionary, tint: Color):
 	if MODULE.has(e.kind):
 		_device(MODULE[e.kind],center,size*.92,a,tint)
 	else:
-		_sprite(OUTLAWS,OUTLAW[e.kind],center,size,a,tint)
+		_sprite(tex("outlaws"),OUTLAW[e.kind],center,size,a,tint)
 	if role=="gold":
 		_device(3,p+Vector2(6,5),61,a)
 	elif e.kind==Foe.MIRROR:

@@ -11,9 +11,23 @@ android {
         applicationId 'ru.klats.caravan'
         minSdk 26
         targetSdk 36
-        versionCode 12
-        versionName '0.7.0'
-        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
+        versionCode 13
+        versionName '0.7.1'
+        if (!project.hasProperty('caravanSplit')) {
+            ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' }
+        }
+    }
+    // A standalone APK per CPU for direct installs. Keep the default universal
+    // APK / bundle workflow when splits are not requested.
+    if (project.hasProperty('caravanSplit')) {
+        splits {
+            abi {
+                enable true
+                reset()
+                include 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+                universalApk true
+            }
+        }
     }
     buildTypes {
         debug {
@@ -26,7 +40,13 @@ android {
         }
     }
     buildFeatures { buildConfig true }
-    packaging { jniLibs { useLegacyPackaging = true } }
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            // AGP's universal split otherwise includes an extra 32-bit x86 engine.
+            excludes += ['**/x86/*.so']
+        }
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -34,7 +54,8 @@ android {
     androidResources {
         // Godot stores its imported textures in the hidden .godot directory.
         ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~'
-        noCompress += ['ctex','res','scn','ogg','wav']
+        // Avoid inflating or seeking compressed scripts and font resources on startup.
+        noCompress += ['webp','res','scn','gdc','fontdata','oggvorbisstr','sample']
     }
     sourceSets.main.assets.srcDir layout.buildDirectory.dir('game')
     sourceSets.main.res.srcDir layout.buildDirectory.dir('icons')

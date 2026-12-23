@@ -118,9 +118,12 @@ func _initialize():
 	await click("sail")
 	verify([game.trip.skin,game.trip.flag,game.trip.wake]==[8,6,5] and p.outfit()==[9,9,4] and p.wallet==250,"temporary trial look")
 	game.set_process(false)
+	# The touch path and trial outfit were checked above. Replay the same
+	# two-leg encounter as chart.gd so pacing cannot depend on a random seed.
+	game._begin(1,Coast.Job.STING)
 	var r=game.trip
 	var seen := false
-	for i in 8000:
+	for i in 150*60: # The full victory sequence takes 8061 ticks with this seed.
 		if game.page==game.Page.STOP: game._action("pick0")
 		if game.page!=game.Page.SAIL: break
 		if i%20==0: Pilot.direct(r)

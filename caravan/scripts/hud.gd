@@ -1,8 +1,6 @@
 extends "res://scripts/panels.gd"
 
 const Profile = preload("res://scripts/profile.gd")
-const ARENA = preload("res://art/arena.png")
-const ISLANDS = preload("res://art/islands.png")
 const SAIL := Color("f5ac30")
 const SEA := Color("097a7c")
 const LIGHT_BLUE := Color("ace0dd")
@@ -16,12 +14,10 @@ const CRAGS := [Vector2(146,410), Vector2(322,229), Vector2(532,392),
 	Vector2(773,211), Vector2(949,404), Vector2(1122,199)]
 const ACTION_ART := {"chart":Badge.MAP,"modes":Badge.HELM,"yard":Badge.ANVIL,"sail":Badge.SWORDS,"skins":Badge.DIAL}
 enum Page { HOME, HELP, SAIL, STOP, PAUSE, TALLY, YARD, CONFIRM, CHART, ESCORT, FORK, ARSENAL, LOG, SKINS, REPLACE, INDEX, RELICS, PURCHASE, ORDERS, MODES, CAPTAINS }
-const SALTCHART=preload("res://art/saltchart.png")
 var trial_skipper:=0
 var trial_traits:=[0,0,0,0]
 const Style = Profile.Style
 const Orders = Profile.Orders
-const ATELIER = preload("res://art/atelier.png")
 var fitting_tab := 0
 var fitting_id := 0
 var trial_look := [0,0,0]
@@ -116,7 +112,7 @@ func _logo():
 	jewel(Vector2(x,401),8,GOLD)
 
 func _home():
-	background(COVER)
+	background(tex("cover"))
 	var x := 267.0
 	_logo()
 	button("chart","Кампания",x,472,368,80,SAIL,34)
@@ -142,7 +138,7 @@ func _home():
 		text(line,1110,650,fitted(line,20,255),PAPER)
 
 func _modes():
-	background(ARENA)
+	background(tex("arena"))
 	veil()
 	circle_button("home",Vector2(65,57),Badge.BACK)
 	text("Выбери рейс",640,74,63,GOLD,7,SERIF)
@@ -189,20 +185,24 @@ func _marker(at: Vector2, i: int, unlocked: bool):
 		stars(star_pos+Vector2(0,1),captain.stars[i],31)
 	zone(key,Rect2(at-Vector2(72,73),Vector2(144,157)))
 
+func _chart_art(job: int) -> String:
+	var region := Coast.sheet(job)
+	if Coast.salt(job): return "saltchart"
+	if region in [3,6,7]: return "caldera"
+	if region == 5: return "arena"
+	if Coast.cliffs(job): return "scarlet"
+	return "chart" if region == 0 else "islands"
+
 func _chart():
 	var region := Coast.sheet(selected)
 	var jobs: Array = Coast.PAGES[region]
 	var cliffs := Coast.cliffs(selected)
-	if Coast.salt(selected):
-		draw_texture_rect_region(SALTCHART,bounds(),Rect2(0,1 if region in [8,10] else 628,1254,625))
-	elif region in [3,6,7]:
-		draw_texture_rect_region(CALDERA,bounds(),Rect2(0,2 if region==6 else 630,1254,621))
-	elif region==5:
-		draw_texture_rect(ARENA,bounds(),false)
-	elif region==0 or cliffs:
-		draw_texture_rect(SCARLET if cliffs else CHART,bounds(),false)
-	else:
-		draw_texture_rect_region(ISLANDS,bounds(),Rect2(0,1 if region==1 else 667,1182,660))
+	var map := _chart_art(selected)
+	match map:
+		"saltchart": draw_texture_rect_region(tex(map),bounds(),Rect2(0,1 if region in [8,10] else 628,1254,625))
+		"caldera": draw_texture_rect_region(tex(map),bounds(),Rect2(0,2 if region==6 else 630,1254,621))
+		"islands": draw_texture_rect_region(tex(map),bounds(),Rect2(0,1 if region==1 else 667,1182,660))
+		_: draw_texture_rect(tex(map),bounds(),false)
 	for j in 17:
 		var light := sin(2.5*timer+j*4.4)
 		var here := Vector2(1126+fmod(j*123.7,145.0),399+fmod(j*58.1,100))
@@ -241,7 +241,7 @@ func _chart():
 	zone("index",Rect2(352,14,574,85))
 	circle_button("previous",Vector2(165,56),Badge.BACK)
 	zone("region",Rect2(262,17,78,78))
-	_sprite(BADGES,GLYPHS[Badge.BACK],Vector2(301,56),72,PI,Color.WHITE)
+	_sprite(tex("buttons"),GLYPHS[Badge.BACK],Vector2(301,56),72,PI,Color.WHITE)
 	text("%d/%d"%[Coast.PAGE_ORDER.find(region)+1,Coast.PAGES.size()],233,56,18,PAPER,4)
 	circle_button("log",Vector2(983,56),Badge.BOOK)
 	if practice:
@@ -263,7 +263,7 @@ func _chart():
 		var pilot:int=trial_skipper if practice else captain.skipper
 		var captain_rect:=Rect2(488,107,301,59)
 		trim(captain_rect,Finish.NAVY)
-		square(NAVIGATORS,pilot,Vector2(538,133),57)
+		square(tex("navigators"),pilot,Vector2(538,133),57)
 		text("Капитан  •  "+Profile.CAPTAINS[pilot]+"  ›",665,136,20,GOLD)
 		zone("captains",captain_rect)
 		var rank := Run.Economy.tier(selected)
@@ -297,7 +297,7 @@ func _chart():
 		button("sail","В бой" if practice else "В путь",1055,626,250,72,SAIL,31)
 
 func _escort():
-	draw_texture_rect(SCARLET if Coast.cliffs(selected) else CHART,bounds(),false)
+	draw_texture_rect(tex("scarlet") if Coast.cliffs(selected) else tex("chart"),bounds(),false)
 	veil()
 	circle_button("chart",Vector2(65,57),Badge.BACK)
 	text("Корабль сопровождения",640,76,57,GOLD,7,SERIF)
@@ -320,7 +320,7 @@ func veil():
 	draw_rect(bounds(),Color("0a1429b5"))
 
 func _workshop():
-	background(COVER)
+	background(tex("cover"))
 	veil()
 	_wallet(1150,53,captain.wallet)
 	circle_button("home",Vector2(68,58),Badge.BACK)
@@ -358,7 +358,7 @@ func _workshop():
 		button("buy","Купить",777,476,223,70,SAIL)
 
 func _help():
-	background(COVER)
+	background(tex("cover"))
 	veil()
 	panel(Rect2(194,64,892,594))
 	text(["Как играть","Алые скалы","К вершине","Монеты и рейсы"][guide_page],640,132,52,GOLD,0,SERIF)
@@ -752,7 +752,7 @@ func _draw():
 		Page.ARSENAL,Page.LOG,Page.SKINS,Page.PURCHASE,Page.RELICS: _dock()
 		Page.ORDERS: _orders()
 		Page.REPLACE:
-			background(COVER)
+			background(tex("cover"))
 			veil()
 			panel(Rect2(280,143,720,438))
 			text("Начать новый рейс?",640,224,45,GOLD,0,SERIF)
@@ -778,9 +778,9 @@ func _draw():
 
 func _dock():
 	if page in [Page.SKINS,Page.PURCHASE]:
-		background(ATELIER)
+		background(tex("atelier"))
 	else:
-		background(COVER)
+		background(tex("cover"))
 		veil()
 	circle_button("dock_back",Vector2(64,58),Badge.BACK)
 	_wallet(1150,55,captain.wallet)
@@ -828,7 +828,7 @@ func _dock():
 		Page.RELICS: _album()
 
 func _index():
-	background(ARENA)
+	background(tex("arena"))
 	veil()
 	circle_button("chart",Vector2(65,57),Badge.BACK)
 	text("Путевой атлас",640,76,62,GOLD,7,SERIF)
@@ -960,7 +960,7 @@ func _album():
 	text(Coast.REGIONS[chapter],337,188,39,GOLD,0,SERIF)
 	circle_button("prev_album",Vector2(116,188),Badge.BACK)
 	zone("next_album",Rect2(519,150,76,76))
-	_sprite(BADGES,GLYPHS[Badge.BACK],Vector2(557,188),72,PI,Color.WHITE)
+	_sprite(tex("buttons"),GLYPHS[Badge.BACK],Vector2(557,188),72,PI,Color.WHITE)
 	for k in 6:
 		var i:=chapter*6+k
 		var at := Vector2(166+k%3*170,305+k/3*160)
@@ -996,7 +996,7 @@ func _orders():
 	var featured := Orders.featured(day)
 	var paid := captain.last_paid>=day
 	var mission: int = Orders.JOBS[order_index]
-	background(ARENA)
+	background(tex("arena"))
 	veil()
 	circle_button("home",Vector2(64,58),Badge.BACK)
 	_wallet(1150,55,captain.wallet)
@@ -1049,7 +1049,7 @@ func _order_result(won: bool):
 	button("orders","Контракты",799,597,258,71,SAIL if won else SEA,26)
 
 func _captains():
-	background(SEAS[2])
+	background(tex("mirage"))
 	veil()
 	circle_button("dock_back",Vector2(64,58),Badge.BACK)
 	text("Капитаны",640,66,64,GOLD,7,SERIF)
@@ -1064,7 +1064,7 @@ func _captains():
 		draw_arc(pos,87,0,TAU,64,GOLD if not i else MINT,3,true)
 		for n in 12:
 			jewel(pos+Vector2.from_angle(n*TAU/12+timer*.12)*99,2.8+1.6*sin(n+timer*3),GOLD if not i else MINT)
-		square(NAVIGATORS,i,pos,169,.03*sin(timer*1.6+i))
+		square(tex("navigators"),i,pos,169,.03*sin(timer*1.6+i))
 		text(Profile.CAPTAINS[i],x,404,45,GOLD,2,SERIF)
 		text("Ледяной след" if i else "Точный перехват",x,455,24,MINT)
 		text("После уворота след на 2,5 с" if i else "Сбей заряд или торпеду. На 1,6 с",x,500,21)

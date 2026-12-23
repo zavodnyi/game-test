@@ -1,8 +1,5 @@
 extends "res://scripts/paint.gd"
 ## Shared painted UI. Numbers, labels, meters and hit areas stay in game units.
-const TRIM = preload("res://art/frames.png")
-const BADGES = preload("res://art/buttons.png")
-const MEDALS = preload("res://art/medallions.png")
 
 enum Finish { INK_PANEL, JADE_PANEL, AMBER, LAGOON, NAVY, DANGER, PLAQUE, RIBBON }
 enum Badge { BACK, PAUSE, MUSIC, SOUND, HELP, SILENCE, MUTE, DIAL,
@@ -36,7 +33,7 @@ func trim(rect: Rect2, skin: Finish, shade := Color.WHITE):
 		zoom = minf(zoom,0.45)
 	draw_set_transform(rect.position, 0, Vector2.ONE*zoom)
 	RenderingServer.canvas_item_add_nine_patch(get_canvas_item(),Rect2(Vector2.ZERO,rect.size/zoom),
-		src,TRIM.get_rid(),corner,corner,RenderingServer.NINE_PATCH_STRETCH,
+		src,tex("frames").get_rid(),corner,corner,RenderingServer.NINE_PATCH_STRETCH,
 		RenderingServer.NINE_PATCH_STRETCH,true,shade)
 	draw_set_transform(Vector2.ZERO)
 
@@ -45,7 +42,7 @@ func panel(rect: Rect2, skin := Finish.INK_PANEL):
 	trim(rect,skin)
 
 func badge(id: Badge, at: Vector2, width: float, tint := Color.WHITE):
-	_sprite(BADGES,GLYPHS[id],at,width,0.0,tint)
+	_sprite(tex("buttons"),GLYPHS[id],at,width,0.0,tint)
 
 func medallion(id: int, at: Vector2, size: float, tint := Color.WHITE):
 	if Coast.salt(id):
@@ -59,7 +56,7 @@ func medallion(id: int, at: Vector2, size: float, tint := Color.WHITE):
 		stamp(id-12 if id<=16 else id-11,at,size,tint)
 		return
 	var uv := Rect2((id%4)*MEDAL_CELL,(id/4)*MEDAL_CELL,MEDAL_CELL,MEDAL_CELL)
-	_sprite(MEDALS,uv,at,size,0.0,tint)
+	_sprite(tex("medallions"),uv,at,size,0.0,tint)
 
 func stars(center: Vector2, mask: int, size: float):
 	for i in 3:

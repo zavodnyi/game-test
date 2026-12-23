@@ -2,15 +2,13 @@ extends "res://scripts/paint.gd"
 ## Shared coordinates for hit circles, artwork and the two moving hardpoints.
 const Foe = Run.Foe
 const Siege = Run.Siege
-const BRIGADE = preload("res://art/brigade.png")
-const TERRAIN := [preload("res://art/ridge.png"),preload("res://art/spire.png"),preload("res://art/forge.png")]
 const ART := {Foe.GUARD:0,Foe.MORTAR:1,Foe.DART:2,Foe.ORE:3,Foe.CAGE:4,Foe.CRYSTAL:9,
 	Foe.SCORPION:6,Foe.KEEP:7,Foe.NODE:9,Foe.GUN:8,Foe.MISSILE:10}
 var run: Run
 
 func _cliffs(canvas: Rect2, t: float, scene: int, light: Color):
 	var biome := scene-Coast.Place.AQUEDUCT
-	var sheet: Texture2D = TERRAIN[biome/2]
+	var sheet: Texture2D = tex(LANDSCAPES[scene])
 	var half := sheet.get_height()/2.0
 	var tint := Color.WHITE
 	if run.coast.risky:
@@ -128,7 +126,7 @@ func _cliff_enemy(e: Dictionary, tint: Color):
 	if e.kind in [Foe.GUARD,Foe.MORTAR,Foe.DART]:
 		var place := run.place()
 		var deep := place in [Coast.Place.MINE,Coast.Place.FOUNDRY,Coast.Place.CAVES,Coast.Place.VOLCANO,Coast.Place.FORT]
-		_sprite(BRIGADE,Rect2(512*ART[e.kind],512 if deep else 0,512,512),p+shake,w*1.12,angle,tint)
+		_sprite(tex("brigade"),Rect2(512*ART[e.kind],512 if deep else 0,512,512),p+shake,w*1.12,angle,tint)
 	else:
 		scarlet(ART[e.kind],p+shake,w,angle,tint)
 	if e.kind == Foe.KEEP and not Siege.protected(e):

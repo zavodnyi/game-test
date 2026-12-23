@@ -1,6 +1,9 @@
 package ru.klats.caravan;
 
 import android.app.Activity;
+import android.os.Process;
+import android.os.SystemClock;
+import android.util.Log;
 import org.godotengine.godot.Godot;
 import org.godotengine.godot.GodotActivity;
 import org.godotengine.godot.plugin.GodotPlugin;
@@ -46,16 +49,28 @@ public final class VoyageActivity extends GodotActivity {
 
     private static final String RESULT = "video_result";
     public static final class BonusPlugin extends GodotPlugin {
+        private final Activity host;
         private final RewardedVideo video;
         private boolean destroyed;
 
         BonusPlugin(Godot engine, Activity activity) {
             super(engine);
+            host = activity;
             video = new RewardedVideo(activity, BuildConfig.REWARD_UNIT);
         }
         @Override public String getPluginName() { return "CaravanBonus"; }
         @Override public Set<SignalInfo> getPluginSignals() {
             return Collections.singleton(new SignalInfo(RESULT, String.class));
+        }
+        // Called once after Godot submits the interactive port frame.
+        @UsedByGodot public void port_ready() {
+            if (BuildConfig.DEBUG) {
+                Log.i("CaravanStartup", "port_ready process_ms=" +
+                        (SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()));
+            }
+            runOnUiThread(() -> {
+                if (!destroyed && !host.isFinishing() && !host.isDestroyed()) host.reportFullyDrawn();
+            });
         }
         @UsedByGodot public boolean test_mode() { return BuildConfig.DEBUG; }
         @UsedByGodot public void request_video() {

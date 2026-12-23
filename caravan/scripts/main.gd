@@ -13,6 +13,11 @@ var accumulator := 0.0
 var unfocused := false
 var entered := false
 var settled := false
+var streaming := OS.has_feature("android")
+var loading: Array = []
+var warm_next := false
+var port_reported := false
+var planned_wave := -1
 
 func _ready():
 	# Keyboard equivalents for the two in-flight actions.
@@ -25,6 +30,7 @@ func _ready():
 				key.physical_keycode = code
 				InputMap.action_add_event(pair[0],key)
 	selected = captain.unlocked()
+	sea.gallery = gallery
 	sea.z_index = -1
 	sea.top_level = true
 	sea.visible = false
@@ -39,6 +45,10 @@ func _ready():
 	_layout()
 	entered = true
 	_sound()
+	_prepare_page()
+
+func _exit_tree():
+	gallery.close()
 
 func _layout():
 	position = (get_viewport_rect().size/2-CENTRE).round()
@@ -70,6 +80,7 @@ func _go(next: Page):
 	phase_time = 0.0
 	targets.clear()
 	sea.visible = page in [Page.SAIL, Page.STOP, Page.FORK, Page.PAUSE, Page.TALLY]
+	_prepare_page()
 	sea.queue_redraw()
 	queue_redraw()
 	_sound()
@@ -260,9 +271,23 @@ func _on_reward(result: String):
 		_notify("Видео пропущено" if result == "skipped" else "Видео недоступно. Награда за рейс сохранена")
 
 func _process(dt: float):
-	if unfocused:
+	# A fullscreen tip can obscure the first frame. Finish loading under
+	# the overlay, without accepting input or advancing the simulation.
+	if unfocused and loading.is_empty():
 		return
 	timer += dt
+	if streaming:
+		if not gallery.running.is_empty():
+			gallery.pump()
+		if not loading.is_empty():
+			if _missing() == 0:
+				loading.clear()
+				sea.visible = page in [Page.SAIL, Page.STOP, Page.FORK, Page.PAUSE, Page.TALLY]
+				sea.queue_redraw()
+			queue_redraw()
+			return
+		if warm_next or (page == Page.SAIL and trip.endless and planned_wave != trip.wave):
+			_warm()
 	phase_time += dt
 	toast_time -= dt
 	if page == Page.SAIL:
@@ -443,6 +468,7 @@ func _action(key: String):
 				var id := key.trim_prefix("job").to_int()
 				if id in Coast.PAGES[Coast.sheet(selected)] and (practice or captain.available(id)):
 					selected = id
+					warm_next = true
 					phase_time = 0
 					toast_time = 0
 				else:
@@ -477,6 +503,7 @@ func _action(key: String):
 				relic_id=key.get_slice("_",1).to_int()
 			elif key.begins_with("order_") and page==Page.ORDERS:
 				order_index=key.right(1).to_int()
+				warm_next = true
 			elif key.begins_with("wing") and page == Page.ESCORT:
 				if practice:
 					trial_wing = key.right(1).to_int()
@@ -532,7 +559,7 @@ func _button_at(p: Vector2) -> String:
 	return ""
 
 func _input(e: InputEvent):
-	if not entered or ad_wait or unfocused:
+	if not entered or ad_wait or unfocused or not loading.is_empty():
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		if e.is_action_pressed("back"):
@@ -571,3 +598,157 @@ func _input(e: InputEvent):
 		if e.index == pointer and p.distance_squared_to(last_point) >= Run.DRAG_SLOP * Run.DRAG_SLOP:
 			last_point = p
 			trip.steer(p)
+
+# Only the assets needed for the next interactive frame can hold the transition.
+# The port can already be played while the campaign map is being decoded.
+func _map_keys(job: int) -> Array:
+	var keys := [_chart_art(job),"frames","buttons","items","supplies","crew","guns","navigators"]
+	for id in Coast.PAGES[Coast.sheet(job)]:
+		var badge := "badges" if Coast.salt(id) else "achievements" if id >= Coast.Job.SLIDE else "stamps" if id >= 12 else "medallions"
+		if badge not in keys:
+			keys.append(badge)
+		var rid := Style.ROUTES.find(id)
+		if rid >= 0 and not practice and captain.available(id) and not (captain.relics & (1<<rid)):
+			var relic := "curios" if rid >= 6 else "keepsakes"
+			if relic not in keys:
+				keys.append(relic)
+	return keys
+
+func _flight_keys(place: int, hull: int) -> Array:
+	return [LANDSCAPES[place], "tides" if place >= Coast.Place.SALT else "tribes",
+		HULLS[hull/6], "frames","buttons","items","crew"]
+
+func _prepare_page():
+	if not streaming or not gallery.packed:
+		return
+	warm_next = true
+	match page:
+		Page.HOME:
+			loading = ["cover","items","buttons","frames",HULLS[captain.skin/6]]
+			if captain.last_paid < Orders.today():
+				loading.append("curios")
+		Page.CHART:
+			loading = _map_keys(selected)
+		Page.MODES:
+			loading = ["arena","achievements",HULLS[captain.skin/6]]
+		Page.ORDERS:
+			loading = ["arena","medallions","stamps","crew","guns","curios"]
+		Page.INDEX:
+			loading = ["arena","medallions","stamps","achievements","badges"]
+		Page.SKINS,Page.PURCHASE:
+			loading = ["atelier","keepsakes"]
+			loading.append_array(HULLS)
+		Page.ESCORT:
+			loading = ["scarlet" if Coast.cliffs(selected) else "chart","crew"]
+		Page.LOG:
+			loading = ["cover","stamps"]
+		Page.ARSENAL:
+			loading = ["cover","guns","navigators"]
+		Page.CAPTAINS:
+			loading = ["mirage","navigators"]
+		Page.RELICS:
+			loading = ["cover","curios","keepsakes","wings"]
+		Page.YARD,Page.HELP,Page.REPLACE:
+			loading = ["cover"]
+		Page.SAIL:
+			loading = _flight_keys(trip.place(), trip.skin)
+			if not trip.coast or trip.cargo > 0:
+				loading.append("fleet")
+			if trip.flag:
+				loading.append("keepsakes")
+			if trip.gun:
+				loading.append("navigators" if trip.gun == 3 else "guns")
+		Page.PAUSE:
+			# Android can lose focus while a flight is still loading.
+			if loading.is_empty():
+				return
+		_:
+			loading = []
+	gallery.plan(loading)
+	if _missing() == 0:
+		loading.clear()
+	else:
+		sea.visible = false
+
+func _missing() -> int:
+	var n := 0
+	for key in loading:
+		if not gallery.textures.has(key):
+			n += 1
+	return n
+
+func _warm():
+	warm_next = false
+	var keys := []
+	match page:
+		Page.HOME:
+			keys = _map_keys(captain.unlocked())
+		Page.HELP:
+			keys = ["enemies","bosses","achievements"]
+		Page.ORDERS:
+			keys = _flight_keys(Orders.BIOMES[order_index][0],captain.skin)
+		Page.MODES:
+			keys = ["oasis","ocean","tribes","fleet"]
+		Page.CHART:
+			var place: int = Coast.Place.WELLS if selected == Coast.Job.CORSAIR else Coast.PLACES[selected]
+			var look := _current_look()
+			keys = _flight_keys(place, look[0])
+			if look[1]:
+				keys.append("keepsakes")
+			if Coast.cliffs(selected):
+				keys.append_array(["brigade","rocks"])
+		Page.SAIL:
+			var place := trip.place()
+			planned_wave = trip.wave
+			if trip.endless:
+				var next: int = Run.SURVIVAL[(trip.wave+1)%Run.SURVIVAL.size()]
+				keys.append_array(_flight_keys(next,trip.skin))
+			elif trip.order >= 0:
+				keys.append(LANDSCAPES[Orders.BIOMES[trip.order][1]])
+			elif trip.coast:
+				var job := trip.coast.job
+				if job in Run.Ravine.ARENAS:
+					keys.append(LANDSCAPES[Run.Ravine.ARENAS[job]])
+				if Coast.salt(job) and job in Coast.KITS:
+					keys.append(LANDSCAPES[Run.Salt.ROUTES[job-Coast.Job.FLATS][3]])
+			if place >= Coast.Place.SALT:
+				keys.append_array(["navigators","legends","badges","curios"])
+			else:
+				keys.append_array(["fleet","rocks","supplies"])
+				if (trip.coast and Coast.cliffs(trip.coast.job)) or trip.order >= 0 or trip.endless:
+					keys.append_array(["brigade","enemies","outlaws","engines","bosses"])
+				if trip.coast:
+					keys.append_array(["sails","stamps","keepsakes"])
+					if trip.coast.job in Coast.BOSS_JOBS:
+						keys.append_array(["medallions","achievements"])
+	gallery.plan(keys)
+
+func _draw():
+	if not loading.is_empty():
+		_loading_screen()
+		return
+	super._draw()
+	if page == Page.HOME and not port_reported and video:
+		port_reported = true
+		RenderingServer.frame_post_draw.connect(_port_ready, CONNECT_ONE_SHOT)
+
+func _port_ready():
+	if demo:
+		print("CARAVAN_PORT_READY textures=",gallery.textures.size()," engine_ms=",Time.get_ticks_msec())
+	video.port_ready()
+
+func _loading_screen():
+	draw_rect(bounds(),BASE)
+	if gallery.textures.has("cover"):
+		background(tex("cover"))
+		draw_rect(bounds(),Color("0d1d37cb"))
+	var at := Vector2(640,245)
+	for i in 12:
+		var ray := Vector2.from_angle(i*TAU/12 + timer*.42)
+		draw_line(at + ray*47,at + ray*(72 if i%2 == 0 else 60),GOLD,4,true)
+	draw_circle(at,35,GOLD)
+	draw_circle(at+Vector2(-7,-8),22,LAMP)
+	text("Караван Солнца",640,391,69,PAPER,7,SERIF)
+	var done := loading.size() - _missing()
+	meter(Rect2(467,464,346,18),float(done)/loading.size(),GOLD)
+	text("Поднимаем паруса" if page == Page.HOME else "Прокладываем курс",640,526,26,GOLD,3)

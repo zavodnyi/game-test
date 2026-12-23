@@ -1,10 +1,9 @@
 extends "res://scripts/summit_world.gd"
 
-const TIDES=preload("res://art/tides.png")
 const SEA_RIVALS:={Foe.RAIDER:0,Foe.SORCERER:1,Foe.BEE:2,Foe.GUARD:3,Foe.DART:4,Foe.RAM:5}
 
 func _salt_scenery(canvas:Rect2,t:float,scene:int,light:Color):
-	draw_texture_rect(SEAS[scene-Coast.Place.SALT],canvas,false,light)
+	draw_texture_rect(tex(LANDSCAPES[scene]),canvas,false,light)
 	draw_rect(canvas,Color("0b29542d"))
 	# Ice drifts faster near the camera. Keep the central sight line clear.
 	for i in 16:
@@ -36,7 +35,7 @@ func _salt_enemy(e:Dictionary,tint:Color):
 	var a:float=.055*sin(e.t*3.2)+e.hit*.28
 	var role:String=e.get("role","")
 	if e.kind in SEA_RIVALS:
-		square(TIDES,SEA_RIVALS[e.kind],p,e.r*2.69,a,tint)
+		square(tex("tides"),SEA_RIVALS[e.kind],p,e.r*2.69,a,tint)
 		if e.get("armor",0)>0:
 			draw_arc(p,72,PI*.55,PI*1.45,35,MINT,8,true)
 		if e.hp<e.max or e.kind==Foe.RAM:
@@ -91,24 +90,24 @@ func _salt_enemy(e:Dictionary,tint:Color):
 				legend(3,p,123,a,Color("89a0da"))
 				return
 			if role=="truth": _true_shadow(p)
-			square(TIDES,1,p,146,a,tint)
+			square(tex("tides"),1,p,146,a,tint)
 		Foe.TORPEDO:
 			var v:Vector2=e.vel.normalized()
 			draw_line(p,p-v*128,Color("80fcff78"),12,true)
 			draw_line(p,p-v*95,PAPER,4,true)
 			if role=="mist":
 				tint.a=.50+.5*pow(cos(e.t*4.2),2)
-			square(TIDES,2,p,132,a,tint)
+			square(tex("tides"),2,p,132,a,tint)
 			jewel(p-Vector2(49,0),9+4*sin(e.t*10),RED)
 		Foe.FLOE:
-			square(NAVIGATORS,3 if role=="boat" else 5,p,135,a,tint)
+			square(tex("navigators"),3 if role=="boat" else 5,p,135,a,tint)
 			legend(4,p+Vector2(0,18),122,0.,Color(1,1,1,.8))
 		Foe.SCARAB,Foe.DIVER:
-			square(TIDES,0 if e.kind==Foe.SCARAB else 4,p,150,a,tint)
+			square(tex("tides"),0 if e.kind==Foe.SCARAB else 4,p,150,a,tint)
 			if e.kind==Foe.SCARAB: frost_icon(0,p+Vector2(42,-42),48)
 		Foe.LENS:
 			if role=="cage":
-				square(NAVIGATORS,5,p,129,a,tint)
+				square(tex("navigators"),5,p,129,a,tint)
 				legend(5,p+Vector2(0,29),59)
 			else:
 				legend(3 if e.left==2 else 4,p,126,a,tint)
@@ -146,8 +145,8 @@ func _salt_pickup(o:Dictionary,t:float):
 		Coast.Event.WATER:crew(5,p,86)
 		Coast.Event.MARKET:treasure(12,p,88)
 		Coast.Event.NOTE:treasure(13,p,96)
-		Coast.Event.WICK:square(NAVIGATORS,4,p,100,.1*sin(t*5))
-		Coast.Event.DINGHY:square(NAVIGATORS,3,p,105)
+		Coast.Event.WICK:square(tex("navigators"),4,p,100,.1*sin(t*5))
+		Coast.Event.DINGHY:square(tex("navigators"),3,p,105)
 
 func _skipper_effect(t:float):
 	if run.ice_wake>0:
@@ -158,5 +157,5 @@ func _skipper_effect(t:float):
 		draw_arc(run.muzzle(),33,t*7,t*7+4.5,26,Color(GOLD,minf(1,run.precision*2.)),4,true)
 	if run.coast and run.coast.job==Coast.Job.LEVIATHAN:
 		var a:=Vector2(123,499+sin(t*2)*8)
-		square(NAVIGATORS,3,a,123)
+		square(tex("navigators"),3,a,123)
 		meter(Rect2(a+Vector2(-42,54),Vector2(84,13)),run.coast.log.iceboat*.25,MINT)

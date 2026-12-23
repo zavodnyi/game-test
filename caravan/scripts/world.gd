@@ -2,10 +2,6 @@ extends "res://scripts/salt_world.gd"
 
 var sparks: Array[Dictionary] = []
 var rumble := 0.0
-const SILK = preload("res://art/silk.png")
-const LAGOON = preload("res://art/ocean.png")
-const FORT = preload("res://art/fort.png")
-const SCENERY := [OASIS, preload("res://art/cliffs.png"), preload("res://art/gates.png")]
 
 func start(voyage: Run):
 	run = voyage
@@ -52,7 +48,7 @@ func _landscape(canvas: Rect2,t: float,scene: int,light: Color):
 		return
 	var water := scene in [Coast.Place.WELLS,Coast.Place.BEACON,Coast.Place.FORT]
 	if scene in [Coast.Place.BAZAAR,Coast.Place.NIGHT]:
-		draw_texture_rect_region(SILK,canvas,Rect2(0,668 if scene==Coast.Place.NIGHT else 1,1182,660),light)
+		draw_texture_rect_region(tex(LANDSCAPES[scene]),canvas,Rect2(0,668 if scene==Coast.Place.NIGHT else 1,1182,660),light)
 		_shimmer(t,scene)
 		for j in 35:
 			jewel(Vector2(fposmod(j*175.71-t*43,1920)-240,150+10*j+sin(t+j)*30),3+sin(t+j),Color("fff1a7be"))
@@ -64,9 +60,9 @@ func _landscape(canvas: Rect2,t: float,scene: int,light: Color):
 		_cliffs(canvas,t,scene,light)
 		return
 	if scene <= Coast.Place.SUN:
-		draw_texture_rect(SCENERY[scene],canvas,false,light)
+		draw_texture_rect(tex(LANDSCAPES[scene]),canvas,false,light)
 	else:
-		var texture := LAGOON if scene <= Coast.Place.BEACON else FORT
+		var texture := tex(LANDSCAPES[scene])
 		var second := scene in [Coast.Place.BEACON,Coast.Place.FORT]
 		draw_texture_rect_region(texture,canvas,Rect2(0,668 if second else 1,1182,660),light)
 		if water:
@@ -240,8 +236,8 @@ func _passage(p: Vector2, height: float, marked: bool):
 	var bottom := p.y+height
 	var upper := bounds().position.y-35
 	var lower := bounds().end.y+35
-	draw_texture_rect_region(ROCKS,Rect2(p.x-112,upper,224,top-upper+9),GEAR_RECTS[1])
-	draw_texture_rect_region(ROCKS,Rect2(p.x-115,bottom-10,230,lower-bottom+10),GEAR_RECTS[0])
+	draw_texture_rect_region(tex("rocks"),Rect2(p.x-112,upper,224,top-upper+9),GEAR_RECTS[1])
+	draw_texture_rect_region(tex("rocks"),Rect2(p.x-115,bottom-10,230,lower-bottom+10),GEAR_RECTS[0])
 	var tint := MINT if marked or p.x >= Coast.MARK_LIMIT else RED
 	draw_circle(p,50,Color("10334bd1"))
 	draw_arc(p,47,0,TAU,32,tint,5,true)
@@ -387,7 +383,7 @@ func _effects():
 		var flash := pow(1.0-u, 2)
 		var tone := MINT if f.type == "sun" else GOLD
 		if f.type=="bird":
-			square(NAVIGATORS,5,p+Vector2(184*u,-92*u),97-19*u,-.25,Color(1,1,1,1-u*u))
+			square(tex("navigators"),5,p+Vector2(184*u,-92*u),97-19*u,-.25,Color(1,1,1,1-u*u))
 			continue
 		if f.type == "warning" or _special_effect(f.type,p,u):
 			continue
