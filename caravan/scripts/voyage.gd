@@ -10,11 +10,16 @@ const Foe = Siege.Foe
 enum Mod { GUN, BURST, ICE, SPREAD, REPAIR, RAPID, FREIGHT }
 const NAMES := ["Янтарный берег", "Алые скалы", "Врата Солнца"]
 # Indices follow Siege.Foe. Keep legacy IDs stable across save versions.
-const HP := [0, 23, 34, 12, 72, 540, 860, 38, 72, 26, 34, 24, 21, 730, 665, 65, 83, 12, 46,36,35,1,25,780,880,12,12,23]
-const SPEED := [0, 159, 122, 224, 96, 93, 120, 132, 192, 186, 128, 112, 108, 172, 172, 0, 0, 204, 140,132,123,123,177,182,182,79,128,109]
-const RADIUS := [0, 47, 49, 42, 63, 107, 113, 56, 63, 47, 57, 57, 49, 108, 118, 47, 54, 36, 61,52,55,50,53,115,116,59,61,62]
-const IMPACT := [0, 12, 11, 16, 23, 0, 0, 22, 0, 17, 18, 0, 0, 0, 0, 0, 0, 19, 25,16,15,0,24,0,0,19,17,23]
-const COINS := [0, 3, 5, 3, 7, 45, 70, 6, 9, 5, 9, 7, 4, 82, 105, 4, 0, 0, 7,7,6,0,6,115,125,6,7,8]
+const HP := [0, 23, 34, 12, 72, 540, 860, 38, 72, 26, 34, 24, 21, 730, 665, 65, 83, 12, 46,36,35,1,25,780,880,12,12,23,
+	11,23,12,12,18,11,790,760,875,12]
+const SPEED := [0, 159, 122, 224, 96, 93, 120, 132, 192, 186, 128, 112, 108, 172, 172, 0, 0, 204, 140,132,123,123,177,182,182,79,128,109,
+	153,170,152,214,119,122,175,180,185,0]
+const RADIUS := [0, 47, 49, 42, 63, 107, 113, 56, 63, 47, 57, 57, 49, 108, 118, 47, 54, 36, 61,52,55,50,53,115,116,59,61,62,
+	57,51,55,48,62,54,112,112,122,49]
+const IMPACT := [0, 12, 11, 16, 23, 0, 0, 22, 0, 17, 18, 0, 0, 0, 0, 0, 0, 19, 25,16,15,0,24,0,0,19,17,23,
+	19,21,17,21,14,16,0,0,0,0]
+const COINS := [0, 3, 5, 3, 7, 45, 70, 6, 9, 5, 9, 7, 4, 82, 105, 4, 0, 0, 7,7,6,0,6,115,125,6,7,8,
+	8,8,6,7,7,9,130,140,165,0]
 const FREIGHT_VALUE := 95
 const STORM_VALUE := 180
 const SUN_MAX := 100
@@ -48,13 +53,18 @@ const Armory = preload("res://scripts/armory.gd")
 const Gun = Armory.Gun
 const Economy = preload("res://scripts/economy.gd")
 const SURVIVAL := [Coast.Place.WELLS,Coast.Place.HIVE,Coast.Place.TERRACE,Coast.Place.ROCKS,
-	Coast.Place.BAZAAR,Coast.Place.FORT,Coast.Place.NIGHT,Coast.Place.VOLCANO]
+	Coast.Place.BAZAAR,Coast.Place.FORT,Coast.Place.NIGHT,Coast.Place.VOLCANO,
+	Coast.Place.SALT,Coast.Place.ICE,Coast.Place.PALACE]
 var endless := false
 var wave := 0
 var score := 0
 var rank := 0
 # Never save the salvage counter with the camp.
 var active_gold := 0
+const Salt = preload("res://scripts/salt.gd")
+var skipper := 0
+var precision := 0.0
+var ice_wake := 0.0
 const Ravine = preload("res://scripts/ravine.gd")
 var shelter := 0.0
 const Dispatch = preload("res://scripts/dispatch.gd")
@@ -121,7 +131,8 @@ var installed: Array[int] = []
 var next := 0
 var last_lane := -1
 
-func _init(levels: Array = [0, 0, 0], route_seed: int = 0, challenge := false, job := -1, support := Coast.Ally.SHIELD, arm := 0, trait_id := 0, outfit := 0, contract := -1, day := -1, survival := false):
+func _init(levels: Array = [0, 0, 0], route_seed: int = 0, challenge := false, job := -1, support := Coast.Ally.SHIELD, arm := 0, trait_id := 0, outfit := 0, contract := -1, day := -1, survival := false, pilot := 0):
+	skipper = -1 if contract>=0 or job in Coast.KITS else pilot
 	if contract>=0 and contract<Orders.JOBS.size():
 		order = contract
 		order_day = day
@@ -149,11 +160,11 @@ func _init(levels: Array = [0, 0, 0], route_seed: int = 0, challenge := false, j
 	endless = survival and not coast
 	storm = challenge and not coast and not endless
 	rank = Economy.tier(job) if order<0 else 0
-	max_hp = 100 + levels[0] * 12
+	max_hp = Economy.hull(levels[0])
 	hp = max_hp
 	power = 12 + levels[1]
 	charge = 65 if coast and coast.job == Coast.Job.SWARM else 35
-	solar_damage = 34 + levels[2] * 7
+	solar_damage = Economy.sun(levels[2])
 	_plan_leg()
 
 func legs() -> int:
@@ -164,6 +175,7 @@ func place() -> int:
 	if order>=0: return Orders.BIOMES[order][int(time>=45)]
 	if not coast:
 		return leg
+	if Coast.salt(coast.job): return Salt.place(self)
 	if coast.job>=Coast.Job.SLIDE: return Ravine.place(self)
 	if leg:
 		match coast.job:
@@ -221,7 +233,10 @@ func _plan_leg() -> void:
 			Orders.plan(self)
 			schedule.sort_custom(func(a,b):return a.at<b.at)
 			return
-		if coast.job>=Coast.Job.SLIDE:
+		if Coast.salt(coast.job):
+			Salt.plan(self)
+			formations=[]
+		elif coast.job>=Coast.Job.SLIDE:
 			Ravine.plan(self)
 			formations=[]
 		elif coast.job in Dispatch.LENGTH or coast.job in Coast.SIDE:
@@ -373,6 +388,7 @@ func dodge() -> bool:
 	if not can_dodge():
 		return false
 	danger.evaded = true
+	if skipper==1: ice_wake=2.5
 	dodge_y = HIGH if danger.p.y >= (HIGH+LOW)*0.5 else LOW
 	effect.emit("dodge",ship(),0)
 	return true
@@ -383,11 +399,12 @@ func _fly(dt: float):
 		if shelter<=0: course=CRUISE
 	var before := altitude
 	var requested := course
+	var glide := coast!=null and coast.job in [Coast.Job.FLATS,Coast.Job.EDGE] and danger.is_empty()
 	if not danger.is_empty():
 		remaining = maxf(0,remaining-dt)
 		if danger.evaded:
 			requested = dodge_y
-	altitude = move_toward(altitude, requested, (850 if not danger.is_empty() else HEIGHT_SPEED) * dt)
+	altitude = move_toward(altitude, requested, (850 if not danger.is_empty() else 209.0 if glide else HEIGHT_SPEED) * dt)
 	tilt = lerpf(tilt,(altitude-before)/(HEIGHT_SPEED*dt),minf(1,dt*10))
 	tow_y = lerpf(tow_y,altitude,minf(dt*4.3,1.0))
 
@@ -442,8 +459,10 @@ func steer(to: Vector2) -> void:
 	var previous := candidate
 	candidate = {}
 	var reach := 122.0 if coast and coast.job <= Coast.Job.PASS else 110.0
+	if coast and Coast.salt(coast.job): reach=96.0
 	var distance := clampf((to.x-505)*0.56,30,reach)
 	for e in foes:
+		if e.get("submerged",false): continue
 		var offset: float = to.distance_to(e.p) - e.r * 0.32
 		if e.hp > 0 and offset < distance:
 			distance = offset
@@ -520,6 +539,9 @@ func _acquire():
 func _mark(obj: Dictionary):
 	obj.marked = true
 	effect.emit("signal_ray",obj.p,0)
+	if obj.kind>=Coast.Event.ARCH:
+		Salt.mark(self,obj)
+		return
 	if obj.kind>=Coast.Event.INGOT:
 		Ravine.mark(self,obj)
 		return
@@ -574,9 +596,10 @@ func _fire() -> void:
 	# Blind fire can intercept magic, but lacks the punch of a tracked volley.
 	var damage := power if aimed() else roundi(power * 0.5)
 	var shot := {"p":src, "v":dir * 1290, "power":damage, "focused":aimed()}
-	if aimed() and (lock.get("sealed",false) or lock.kind == Foe.MISSILE):
+	if aimed() and (lock.get("sealed",false) or lock.kind == Foe.MISSILE or lock.kind>=Foe.SCARAB):
 		shot.key = lock
 	Armory.fire(self,src,dir,shot)
+	if precision>0: volley*=.84
 	if gun==Gun.FALCON and perk==0 and fresh_lock and aimed():
 		volley *= 0.84
 	fresh_lock = false
@@ -636,7 +659,8 @@ func _spawn(type: int, x := 1355.0) -> Dictionary:
 
 	if type >= Foe.GUARD:
 		Siege.setup(foes.back())
-		if type>=Foe.STONE: Ravine.prepare(self,foes.back())
+		if type>=Foe.SCARAB: Salt.prepare(foes.back())
+		elif type>=Foe.STONE: Ravine.prepare(self,foes.back())
 	return foes.back()
 
 func _move_enemy(e: Dictionary, dt: float) -> void:
@@ -658,6 +682,9 @@ func _move_enemy(e: Dictionary, dt: float) -> void:
 		if e.get("rear",false):
 			e.p.y += (150 if e.slope<0 else -150)*maxf(0,1.0-e.t/2.5)
 		e.vel=(e.p-prev)/dt
+		return
+	if type>=Foe.SCARAB:
+		Salt.move(self,e,dt,delta)
 		return
 	if type>=Foe.STONE:
 		Ravine.move(self,e,dt,delta)
@@ -768,7 +795,7 @@ func _change_course(e: Dictionary):
 func _hit(e: Dictionary, damage: int, cannon: bool) -> void:
 	if e.hp <= 0:
 		return
-	if Siege.protected(e) or e.get("sealed",false) or (e.kind in Siege.OBJECTS and not cannon):
+	if e.get("submerged",false) or Siege.protected(e) or e.get("sealed",false) or (e.kind in Siege.OBJECTS and not cannon):
 		return
 	if e.kind == Foe.GUARD and e.armor > 0:
 		e.armor = maxi(0,e.armor-damage)
@@ -780,7 +807,9 @@ func _hit(e: Dictionary, damage: int, cannon: bool) -> void:
 	if cannon and Mod.ICE in installed:
 		e.cold = 1.4
 	if e.hp <= 0:
+		if e.kind>=Foe.SCARAB and Salt.next_target(self,e): return
 		if Ravine.next_lock(self,e): return
+		if e.kind>=Foe.SCARAB and Salt.false_target(e): return
 		if endless:
 			score+=COINS[e.kind]*10
 		else:
@@ -795,8 +824,9 @@ func _hit(e: Dictionary, damage: int, cannon: bool) -> void:
 			Siege.broken(self,e)
 		if coast:
 			Dispatch.down(self,e)
-			if e.kind>=Foe.STONE or coast.job==Coast.Job.NARROWS: Ravine.down(self,e)
-		if cannon and e.kind!=Foe.DECOY:
+			if e.kind>=Foe.SCARAB: Salt.down(self,e)
+			elif e.kind>=Foe.STONE or coast.job==Coast.Job.NARROWS: Ravine.down(self,e)
+		if cannon and e.kind!=Foe.DECOY and not Salt.false_target(e):
 			charge = mini(SUN_MAX, charge + 6)
 		if e.kind not in Siege.OBJECTS and COINS[e.kind] > 0:
 			effect.emit("kill", e.p, COINS[e.kind]*(10 if endless else 1))
@@ -826,6 +856,7 @@ func _impact(damage: int) -> void:
 		phase = Phase.WRECK
 
 func _parried():
+	if skipper==0: precision=1.6
 	if coast:
 		coast.log.streak += 1
 		if coast.log.streak >= 3:
@@ -857,6 +888,8 @@ func _strike(s: Dictionary) -> bool:
 				continue
 			# The training boards can be hit along the firing line without a lock.
 			s.focused = true
+		if e.kind>=Foe.SCARAB and (e.get("submerged",false) or Siege.protected(e) or (e.kind in Siege.OBJECTS and not is_same(s.get("key"),e))):
+			continue
 		if e.get("sealed",false):
 			if not is_same(s.get("key"),e):
 				continue
@@ -870,11 +903,11 @@ func _strike(s: Dictionary) -> bool:
 			Siege.countershot(self,e.p)
 			coast.log.counter += 1
 			_parried()
-		if not s.has("ally") and Mod.BURST in installed:
+		if not s.has("ally") and (Mod.BURST in installed or s.get("blast",false)):
 			effect.emit("blast", e.p, 0)
 			for other in foes:
 				if other != e and other.p.distance_to(e.p) < 162.0:
-					_hit(other, roundi(s.power * 0.68), false)
+					_hit(other, roundi(s.power * (0.68 if Mod.BURST in installed else .36)), false)
 		if e.get("role","")=="back" and s.has("pierced") and not s.pierced.is_empty() and s.pierced[0].get("role","")=="front" and e.hp<=0:
 			coast.log.doubles+=1
 		if Armory.passed(self,s,e):
@@ -926,6 +959,9 @@ func _crossings(dt: float):
 		var obj := coast.obstacles[i]
 		var p: Vector2 = obj.p
 		match obj.kind:
+			Coast.Event.ARCH,Coast.Event.VENT:
+				if p.x>escort().x: continue
+				Salt.passage(self,obj)
 			Coast.Event.GATE:
 				if p.x <= lead.x and not obj.leading:
 					obj.leading = true
@@ -957,7 +993,8 @@ func _crossings(dt: float):
 					if obj.kind==Coast.Event.RESCUE:
 						var boat := int(obj.p.y>365)
 						coast.log.boats[boat]=maxi(0,coast.log.boats[boat]-1)
-					if not Ravine.miss(self,obj): Dispatch.miss(self,obj.kind)
+					if obj.kind>=Coast.Event.ARCH: Salt.miss(self,obj)
+					elif not Ravine.miss(self,obj): Dispatch.miss(self,obj.kind)
 					effect.emit("miss",p,0)
 		coast.obstacles.remove_at(i)
 
@@ -966,6 +1003,8 @@ func step(dt: float) -> void:
 		return
 	time += dt
 	journey += dt
+	precision=maxf(0,precision-dt)
+	ice_wake=maxf(0,ice_wake-dt)
 	if coast and coast.job==Coast.Job.CLOCK:
 		coast.log.sand = maxf(0,coast.log.sand-dt)
 		if not coast.log.sand:
@@ -1044,6 +1083,8 @@ func step(dt: float) -> void:
 				release_controls()
 				phase = Phase.MISSED
 				return
+			elif e.kind>=Foe.SCARAB:
+				Salt.missed_enemy(self,e)
 			elif e.kind>=Foe.STONE and Ravine.collision(self,e):
 				pass
 			elif e.get("role","")=="glass":
@@ -1063,7 +1104,9 @@ func step(dt: float) -> void:
 		var orb := threats[i]
 		orb.p += orb.v * dt
 		if orb.p.x < ship().x + 98:
-			if orb.get("trader",false):
+			if ice_wake>0 and not orb.get("trader",false):
+				effect.emit("shatter",orb.p,0)
+			elif orb.get("trader",false):
 				Dispatch.hurt_merchant(self)
 			elif absf(orb.p.y - ship().y) < 87:
 				if not orb.salvo.hit:

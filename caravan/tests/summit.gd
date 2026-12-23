@@ -25,8 +25,8 @@ func _initialize():
 	await snap("practice-home")
 	await click("practice")
 	await click("index")
-	await snap("eight-pages")
-	for i in [0,1,2,3,4,5,6,7]:
+	await snap("twelve-pages")
+	for i in Coast.PAGES.size():
 		await click("map_%d"%i)
 		await snap("atlas%d"%i)
 		await click("index")

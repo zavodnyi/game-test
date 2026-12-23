@@ -112,6 +112,8 @@ func _initialize():
 	await click("category_0")
 	await snap("trial-ice")
 	await click("dock_back")
+	await click("index")
+	await click("map_2")
 	await click("job8")
 	await click("sail")
 	verify([game.trip.skin,game.trip.flag,game.trip.wake]==[8,6,5] and p.outfit()==[9,9,4] and p.wallet==250,"temporary trial look")
@@ -147,7 +149,7 @@ func _initialize():
 	await click("retry")
 	game.trip.phase=game.Run.Phase.DELIVERED
 	game._finish()
-	verify(p.wallet==430 and game.trip.gold==0 and p.total_stars()==114,"no duplicate payment")
+	verify(p.wallet==430 and game.trip.gold==0 and p.total_stars()==171,"no duplicate payment")
 	game.queue_free()
 	for suffix in ["",".bak"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))

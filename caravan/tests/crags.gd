@@ -7,7 +7,7 @@ func _initialize():
 	var order := C.STORY + C.SIDE.keys()
 	var sheets := []
 	for page in C.PAGES: sheets.append_array(page)
-	expect(order==sheets and order.size()==C.COUNT, "atlas route")
+	expect(order.size()==sheets.size() and order.size()==C.COUNT and order.all(func(job): return sheets.count(job)==1), "atlas route")
 	for j in C.COUNT:
 		expect(sheets.count(j)==1 and not C.LABELS[j].is_empty(), "unique mission %d"%j)
 	var legacy := "user://legacy05-%d.cfg"%Time.get_ticks_usec()

@@ -1,14 +1,16 @@
 extends RefCounted
 ## Aiming is shared, but every weapon has its own trigger and hit model.
-enum Gun { FALCON, BOLT, SHOT }
+enum Gun { FALCON, BOLT, SHOT, ICE }
 const PERKS := [
 	["Старт −16%","Заряд ×2"],
-	["Взвод −27%","Три цели"],
-	["Узкий сноп","Веером"]]
+	["Взрыв","Три цели"],
+	["Узкий сноп","Веером"],
+	["Стужа","Осколки"]]
 const TIPS := [
 	["Держи прицел на цели","Переводи огонь после победы"],
 	["Зажми до звона и отпусти","Пробивает врагов насквозь"],
-	["Подпусти рой поближе","Дробь слабеет вдали"]]
+	["Подпусти рой поближе","Дробь слабеет вдали"],
+	["Замедляет первым ударом","Снова бей по льду"]]
 
 static func windup(r) -> float:
 	return (0.32 if r.perk==0 else 0.44) * r.reload/0.264
@@ -28,9 +30,15 @@ static func fire(r, src: Vector2, dir: Vector2, shot: Dictionary):
 		shot.power = roundi(shot.power*2.7)
 		shot.v = dir*1620
 		shot.pierced = []
+		shot.blast = r.perk==0
 		r.charge = mini(100,r.charge+2)
 		r.volley = r.reload*0.8
 		r.bolts += 1
+		r.shots.append(shot)
+	elif r.gun == Gun.ICE:
+		shot.frost = true
+		shot.power = roundi(shot.power*1.12)
+		r.volley = r.reload*1.14
 		r.shots.append(shot)
 	elif r.gun == Gun.SHOT:
 		r.volley = r.reload*2.52
@@ -49,6 +57,12 @@ static func fire(r, src: Vector2, dir: Vector2, shot: Dictionary):
 		r.shots.append(shot)
 
 static func contact(r, s: Dictionary, e: Dictionary) -> int:
+	if s.get("frost",false) and s.focused:
+		var repeat: bool = e.cold>0
+		if e.kind not in r.Siege.BOSSES and e.kind not in r.Siege.PARTS and not e.has("role") and e.kind not in r.Siege.OBJECTS:
+			e.cold=1.4 if r.perk==0 else .7
+		if repeat and r.perk==1: return roundi(s.power*1.38)
+		if e.kind in r.Siege.BOSSES: return roundi(s.power*1.16)
 	if s.has("cloud"):
 		var scale := clampf((827.0-s.range)/540.0,0.32,1.0)
 		# Thin wings are vulnerable at close range. At a distance pellets scatter.

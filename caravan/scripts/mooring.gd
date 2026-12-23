@@ -3,7 +3,7 @@ extends RefCounted
 ## leg from both native RNG states and the selected upgrade, no live objects.
 const HULL := ["leg","hp","max_hp","charge","solar_damage","power","reload","volley","journey",
 	"altitude","tilt","tow_y","wing_timer","repair_delay","last_lane","gold","defeated","cargo",
-	"gun","perk","skin","wing","bolts","flag","wake","found_relics"]
+	"gun","perk","skin","wing","bolts","flag","wake","found_relics","skipper","precision","ice_wake"]
 const ROUTE := ["passed","found","intercepted","swarm_best","hooked","stings","openings","risky"]
 
 static func capture(r) -> Dictionary:
@@ -31,10 +31,10 @@ static func restore(r, data: Dictionary, levels := []):
 	# A campaign checkpoint precedes the choice. Apply only the difference
 	# bought at the yard since it was captured, then apply its modifier once.
 	if levels.size()==3:
-		var extra := maxi(0,100+levels[0]*12-r.max_hp)
+		var extra := maxi(0,r.Economy.hull(levels[0])-r.max_hp)
 		r.max_hp+=extra
 		r.hp+=extra
 		r.power=maxi(r.power,12+levels[1])
-		r.solar_damage=maxi(r.solar_damage,34+levels[2]*7)
+		r.solar_damage=maxi(r.solar_damage,r.Economy.sun(levels[2]))
 	if data.choice in r.offers:
 		r.choose(data.choice,data.fork)

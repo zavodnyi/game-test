@@ -128,6 +128,25 @@ func stamp(id: int, pos: Vector2, width: float, color := Color.WHITE):
 	var src := Rect2((id if id<12 else id-12)%cols*cell+1, 313.5*mini(id/4,3)+1, cell-2,311)
 	_sprite(STAMPS,src,pos,width,0.0,color)
 
+const FLOTILLA = preload("res://art/flotilla.png")
+const LEGENDS = preload("res://art/legends.png")
+const NAVIGATORS = preload("res://art/navigators.png")
+const CURIOS = preload("res://art/curios.png")
+const FROST_BADGES = preload("res://art/badges.png")
+const SEAS := [preload("res://art/brine.png"),preload("res://art/grotto.png"),preload("res://art/mirage.png")]
+
+func square(sheet:Texture2D,id:int,at:Vector2,w:float,angle:=0.,color:=Color.WHITE):
+	_sprite(sheet,Rect2(id%3*512+1,id/3*512+1,510,510),at,w,angle,color)
+
+func legend(id:int,at:Vector2,w:float,angle:=0.,color:=Color.WHITE):
+	# A wing of the ray reaches slightly across the usual tile boundary.
+	var frames:=[Rect2(0,0,510,512),Rect2(512,0,495,512),Rect2(1007,0,529,512)]
+	if id<3: _sprite(LEGENDS,frames[id],at,w,angle,color)
+	else: square(LEGENDS,id,at,w,angle,color)
+
+func frost_icon(id:int,at:Vector2,w:float,color:=Color.WHITE):
+	_sprite(FROST_BADGES,Rect2(id%4*313.5+2,id/4*313.5+2,309,309),at,w,0,color)
+
 const FLAGSHIPS = preload("res://art/flagships.png")
 const WINGS = preload("res://art/wings.png")
 const CALDERA = preload("res://art/caldera.png")
@@ -138,14 +157,18 @@ const SHIP_FRAMES := [Rect2(0,0,512,512),Rect2(512,0,512,512),Rect2(1024,0,512,5
 # the origin of aimed shots remain identical across all outfits.
 const NOZZLES := [Vector2(0,.39),Vector2(0,.4),Vector2(-.37,.17),Vector2(0,.41),
 	Vector2(-.28,.19),Vector2(-.19,.28),Vector2(0,.33),Vector2(-.33,.1),
-	Vector2(-.3,.07),Vector2(-.35,.17),Vector2(-.34,.18),Vector2(-.28,.12)]
+	Vector2(-.3,.07),Vector2(-.35,.17),Vector2(-.34,.18),Vector2(-.28,.12),
+	Vector2(-.4,.259),Vector2(-.41,.27),Vector2(-.41,.25),Vector2(-.41,.168),Vector2(-.41,.11),Vector2(-.40,.19)]
 const STAFFS := [Vector2(-.21,-.35),Vector2(-.26,-.27),Vector2(-.2,-.32),Vector2(-.25,-.29),
 	Vector2(-.23,-.27),Vector2(-.28,-.25),Vector2(-.28,-.24),Vector2(-.26,-.24),
-	Vector2(-.28,-.22),Vector2(-.27,-.23),Vector2(-.25,-.31),Vector2(-.24,-.31)]
-const DECKS := [12,47,5,16,5,14,12,25,-14,20,23,-12]
+	Vector2(-.28,-.22),Vector2(-.27,-.23),Vector2(-.25,-.31),Vector2(-.24,-.31),
+	Vector2(-.24,-.26),Vector2(-.23,-.27),Vector2(-.2,-.26),Vector2(-.25,-.21),Vector2(-.19,-.24),Vector2(-.25,-.23)]
+const DECKS := [12,47,5,16,5,14,12,25,-14,20,23,-12,28,30,22,12,8,19]
 
 func vessel(id: int, pos: Vector2, width: float, angle := 0.0, color := Color.WHITE):
-	if id<6:
+	if id>=12:
+		square(FLOTILLA,id-12,pos,width,angle,color)
+	elif id<6:
 		_sprite(FLAGSHIPS,SHIP_FRAMES[id],pos,width,angle,color)
 	else:
 		_sprite(WINGS,Rect2(id%3*512,(id-6)/3*512,512,512),pos,width,angle,color)
@@ -157,6 +180,9 @@ func passenger(id: int, pos: Vector2, width: float, angle := 0.0, color := Color
 	_sprite(SAILS,Rect2((id-1)%3*512,(id-1)/3*512,512,512),pos,width,angle,color)
 
 func weapon(id: int,pos: Vector2,w: float, angle:=0.0,color:=Color.WHITE):
+	if id==3:
+		square(NAVIGATORS,2,pos,w,angle,color)
+		return
 	# The bolt tip extends into the next column, above the scattergun carriage.
 	var frames := [[Rect2(0,0,491,498)], [Rect2(492,0,552,276),Rect2(492,276,518,222)],
 		[Rect2(1045,0,491,216),Rect2(1011,216,525,282)]]
@@ -171,9 +197,14 @@ func supply(id: int, pos: Vector2, width: float, angle:=0.0):
 
 const TREASURES = preload("res://art/keepsakes.png")
 const PALETTES := [MINT, Color("7dfaff"), RED, GOLD, Color("56e5ff"), Color("d7acff"),
-	Color("ff9fca"), Color("5bff8c"), Color("a6f2ff"), Color("ff793e"),Color("ff3e65"),Color("ffae45")]
+	Color("ff9fca"), Color("5bff8c"), Color("a6f2ff"), Color("ff793e"),Color("ff3e65"),Color("ffae45"),
+	Color("8effff"),Color("e587ff"),GOLD,Color("3bc0ff"),Color("bbfaff"),Color("81ffaf")]
 
 func treasure(id: int, pos: Vector2, width: float, angle := 0.0, tint := Color.WHITE):
+	if id>=6:
+		var frame:=Vector2(CURIOS.get_size())/Vector2(4,3)
+		_sprite(CURIOS,Rect2(frame*Vector2((id-6)%4,(id-6)/4),frame).grow(-2),pos,width,angle,tint)
+		return
 	var tile := id+8
 	_sprite(TREASURES,Rect2(tile%4*313.5+3, tile/4*313.5+2,307,309),pos,width,angle,tint)
 
@@ -249,6 +280,10 @@ func wake_art(id: int, pos: Vector2, length: float, t: float, ship_id: int, samp
 					draw_circle(at+Vector2(k*size*.46,0),size*.55,c,true,-1,true)
 				draw_colored_polygon(PackedVector2Array([at+Vector2(-size,0),at+Vector2(size,0),at+Vector2(0,size*1.25)]),c)
 			9: icon(0,at,size*2.7,Color(1,1,1,fade))
+			10:
+				draw_line(at,at+Vector2(1.7,-.9)*size,Color(RED,fade),size*.86,true)
+				jewel(at,size*.88,Color(GOLD,fade))
+			11: legend(4,at,size*4,u*4.,Color(1,1,1,fade))
 			_:
 				var hue: Color = PALETTES[ship_id] if id==0 else GOLD if id==4 else PAPER
 				jewel(at,size,Color(hue,fade))

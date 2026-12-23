@@ -1,7 +1,7 @@
 extends RefCounted
 
 const Coast = preload("res://scripts/coast.gd")
-const LIMIT := 5
+const LIMIT := 7
 const Economy = preload("res://scripts/economy.gd")
 const COSTS := Economy.COSTS
 const PARTS := [
@@ -21,14 +21,16 @@ var best := 0
 var high_score := 0
 var music := true
 var sound := true
-const ARMS := ["Сокол","Баллиста","Картечница"]
+const ARMS := ["Сокол","Баллиста","Картечница","Ледокол"]
+const CAPTAINS := ["Зара","Мира"]
+var skipper := 0
 const Style = preload("res://scripts/fittings.gd")
 const Orders = preload("res://scripts/orders.gd")
 const SKINS = Style.SHIPS
 const FEATS := ["Три перехвата подряд","Две цели одним болтом","Три летуна одним залпом",
 	"Доведи торговца с 75%","Шёлк без ремонта","Корсар без захвата"]
 var gun := 0
-var traits := [0,0,0]
+var traits := [0,0,0,0]
 var seals := 0
 var purchases := [0,0,0]
 var relics := 0
@@ -65,10 +67,11 @@ func _init(filename := "user://caravan.cfg"):
 	seals = int(cfg.get_value("dock","seals",0)) & 63
 	if stars[Coast.Job.CORSAIR] & 4:
 		seals |= 32
-	gun = clampi(int(cfg.get_value("dock","gun",0)),0,2)
+	gun = clampi(int(cfg.get_value("dock","gun",0)),0,3)
+	skipper=clampi(int(cfg.get_value("dock","skipper",0)),0,1) if stars[Coast.Job.KEEP] else 0
 	if not has_arm(gun):
 		gun = 0
-	for i in 3:
+	for i in traits.size():
 		traits[i] = clampi(int(cfg.get_value("dock","perk%d"%i,0)),0,1)
 	relics = int(cfg.get_value("album","relics",0)) & Style.ALL_RELICS
 	last_paid = int(cfg.get_value("album","paid",-1))
@@ -116,7 +119,8 @@ func save() -> bool:
 			cfg.set_value("looks","slot%d_%d"%[n,tab],looks[n][tab])
 	cfg.set_value("dock","seals",seals)
 	cfg.set_value("dock","camp",camp)
-	for i in 3:
+	cfg.set_value("dock","skipper",skipper)
+	for i in traits.size():
 		cfg.set_value("dock","perk%d"%i,traits[i])
 	for i in stars.size():
 		cfg.set_value("coast","job%d"%i,stars[i])
@@ -137,8 +141,17 @@ func save() -> bool:
 			return false
 	return DirAccess.rename_absolute(full + ".tmp", full) == OK
 
+func rank_limit() -> int:
+	if stars[Coast.Job.MIRAGE]:return 7
+	if stars[Coast.Job.KEEP]:return 6
+	return 5
+
+func increase(part:int) -> String:
+	if levels[part]<5: return PARTS[part][1]
+	return ["+6 к прочности","+1 к урону ядра","+3 к урону вспышки"][part]
+
 func buy(part: int) -> bool:
-	if part < 0 or part >= levels.size() or levels[part] >= LIMIT:
+	if part < 0 or part >= levels.size() or levels[part] >= rank_limit():
 		return false
 	var price: int = COSTS[levels[part]]
 	if wallet < price:
@@ -154,7 +167,7 @@ func complete(gold: int, win: bool):
 	best = maxi(best, gold)
 
 func has_arm(id: int) -> bool:
-	return id == 0 or (id == 1 and stars[Coast.Job.MAIL] != 0) or (id == 2 and stars[Coast.Job.TENT] != 0)
+	return id == 0 or (id == 1 and stars[Coast.Job.MAIL] != 0) or (id == 2 and stars[Coast.Job.TENT] != 0) or (id==3 and stars[Coast.Job.KEEP]!=0)
 
 func has_skin(id: int) -> bool:
 	return Style.owns(self,Style.Section.SHIP,id)
@@ -206,7 +219,7 @@ func unlocked() -> int:
 		var job: int = Coast.STORY[pos]
 		if not stars[job] and available(job):
 			return job
-	return Coast.Job.KEEP
+	return Coast.Job.MANTA
 
 func total_stars() -> int:
 	var total := 0

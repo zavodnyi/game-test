@@ -55,6 +55,8 @@ func _initialize():
 		Save.restore(other,Profile.new(path).camp)
 		verify(other.hp==r.hp and other.gold==r.gold and other.gun==1 and other.skin==2 and other.perk==1 and other.coast.found==3 and other.coast.log.merchant==81,"camp cargo and loadout")
 		verify(other.schedule==r.schedule and other.coast.plan==r.coast.plan and other.rng.state==r.rng.state and other.coast.timing.state==r.coast.timing.state,"identical hazards after resume "+str(id))
+	var resumed_job: int = p.camp.job
+	verify(resumed_job in C.SIDE and not p.stars[resumed_job],"fresh side job reward")
 	game._continue()
 	game.trip.phase = Run.Phase.WRECK
 	game._finish()
@@ -64,7 +66,7 @@ func _initialize():
 	var gold:int = game.trip.gold
 	game._finish()
 	game._finish()
-	verify(Profile.new(path).camp.is_empty() and p.wallet==541+gold+C.FIRST_CLEAR[C.Job.REFUGE] and p.mark(C.Job.REFUGE,7)==0,"successful resume paid once including the one-time bonus")
+	verify(Profile.new(path).camp.is_empty() and p.wallet==541+gold+C.FIRST_CLEAR[resumed_job] and p.mark(resumed_job,7)==0,"successful resume paid once including the one-time bonus")
 	var b := Run.new([0,0,0],1,false,0,1,1)
 	b.steer(Vector2(830,366))
 	b.draw_time=1.

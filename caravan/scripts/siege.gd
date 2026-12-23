@@ -5,15 +5,20 @@ const Coast = preload("res://scripts/coast.gd")
 enum Foe {
 	TRADER, RAIDER, SORCERER, BEE, RAM, ADMIRAL, CORSAIR,
 	GUARD, MORTAR, DART, ORE, CAGE, CRYSTAL, SCORPION, KEEP, NODE, GUN, MISSILE,
-	STONE, SAPPER, ARCHER, DECOY, ANCHOR, QUEEN, DRAGON, RUNE, MIRROR, WALL
+	STONE, SAPPER, ARCHER, DECOY, ANCHOR, QUEEN, DRAGON, RUNE, MIRROR, WALL,
+	SCARAB, DIVER, DOUBLE, TORPEDO, FLOE, LENS, LEVIATHAN, EMPRESS, MANTA, GEM
 }
-const BOSSES := [Foe.ADMIRAL, Foe.CORSAIR, Foe.SCORPION, Foe.KEEP,Foe.QUEEN,Foe.DRAGON]
+const BOSSES := [Foe.ADMIRAL, Foe.CORSAIR, Foe.SCORPION, Foe.KEEP,Foe.QUEEN,Foe.DRAGON,
+	Foe.LEVIATHAN,Foe.EMPRESS,Foe.MANTA]
 const TITLES := {Foe.ADMIRAL:"Адмирал", Foe.CORSAIR:"Красный корсар",
 	Foe.SCORPION:"Нефритовый скорпион", Foe.KEEP:"Крепость на ходу",
-	Foe.QUEEN:"Рада, хозяйка цепей",Foe.DRAGON:"Огненный змей"}
-const OBJECTS := [Foe.CAGE, Foe.ORE, Foe.CRYSTAL,Foe.DECOY,Foe.RUNE,Foe.WALL,Foe.MIRROR,Foe.ANCHOR]
+	Foe.QUEEN:"Рада, хозяйка цепей",Foe.DRAGON:"Огненный змей",
+	Foe.LEVIATHAN:"Ледяной левиафан",Foe.EMPRESS:"Королева миражей",Foe.MANTA:"Зеркальная манта"}
+const OBJECTS := [Foe.CAGE, Foe.ORE, Foe.CRYSTAL,Foe.DECOY,Foe.RUNE,Foe.WALL,Foe.MIRROR,Foe.ANCHOR,
+	Foe.SCARAB,Foe.DIVER,Foe.DOUBLE,Foe.TORPEDO,Foe.FLOE,Foe.LENS,Foe.GEM]
 const SEALS := [Foe.CAGE, Foe.ORE, Foe.CRYSTAL, Foe.NODE, Foe.GUN, Foe.MORTAR,
-	Foe.STONE,Foe.ANCHOR,Foe.ARCHER,Foe.DECOY,Foe.SAPPER,Foe.WALL,Foe.RUNE,Foe.MIRROR]
+	Foe.STONE,Foe.ANCHOR,Foe.ARCHER,Foe.DECOY,Foe.SAPPER,Foe.WALL,Foe.RUNE,Foe.MIRROR,
+	Foe.SCARAB,Foe.DIVER,Foe.DOUBLE,Foe.TORPEDO,Foe.FLOE,Foe.LENS,Foe.GEM]
 const PARTS := [Foe.NODE, Foe.GUN]
 const LINK_TIME := 4.0
 const BOILER_TIME := 10.5
@@ -42,6 +47,7 @@ static func enter(r, event: Dictionary):
 		e.lane = event.height
 		e.p.y = e.lane
 	r.Dispatch.enter(r,e,event)
+	if e.kind>=Foe.SCARAB: r.Salt.enter(r,e)
 	if event.get("role","") in ["front","back"]:
 		e.hp=31
 		e.max=31

@@ -27,10 +27,13 @@ func _initialize():
 				gun=1
 			elif j in [C.Job.SILK,C.Job.TWINS,C.Job.LOOP,C.Job.MEDIC]:
 				gun=2
+			if C.salt(j):
+				gun=(n+j)%4
+				p.skipper=n%2
 			assert(p.has_arm(gun))
 			for attempt in 6:
 				var seed_id := n+attempt*149
-				var r := Run.new(p.levels,seed_id,false,j,(n-1)%3,gun,0,p.skin)
+				var r := Run.new(p.levels,seed_id,false,j,(n-1)%3,gun,0,p.skin,-1,-1,false,p.skipper)
 				r.flag=p.outfit()[1]
 				r.wake=p.outfit()[2]
 				var resumed := not p.camp.is_empty()

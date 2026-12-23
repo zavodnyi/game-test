@@ -5,7 +5,7 @@ dest="${1:?Use a directory outside the project for results}"
 
 mkdir -p "$dest"
 # Fail early if checkpoint settlement, permanent bonuses or survival pay incorrectly.
-for test in ledger wardrobe crags; do
+for test in ledger wardrobe crags salt_test; do
   "${GODOT:-godot}" --headless -s "tests/$test.gd" >"$dest/$test.log" 2>&1 || { tail -10 "$dest/$test.log"; exit 1; }
   if grep -m3 -E "ERROR|FAIL" "$dest/$test.log"; then exit 1; fi
 done
@@ -22,17 +22,17 @@ sample(){
 }
 one_gun(){
  local g="$1"
- sample "precise$g" precise 3 "$g" 0 0 37 0
- sample "alt$g" precise 3 "$g" 0 0 37 1 alternate open_only
- sample "hold$g" hold 3 "$g" 5 0 37 0
- sample "spam$g" spam 3 "$g" 5 0 37 0
- sample "mixed$g" mixed 6 "$g" 2 0 37 0
- sample "slow$g" slow 6 "$g" 5 0 37 0 open_only
- sample "max$g" mixed 6 "$g" 5 0 37 0 open_only
- sample "zero$g" mixed 6 "$g" 0 0 37 0 open_only
+ sample "precise$g" precise 3 "$g" 0 0 56 0
+ sample "alt$g" precise 3 "$g" 0 0 56 1 alternate open_only
+ sample "hold$g" hold 3 "$g" 7 0 56 0
+ sample "spam$g" spam 3 "$g" 7 0 56 0
+ sample "mixed$g" mixed 6 "$g" 2 0 56 0
+ sample "slow$g" slow 6 "$g" 7 0 56 0 open_only
+ sample "max$g" mixed 6 "$g" 7 0 56 0 open_only
+ sample "zero$g" mixed 6 "$g" 0 0 56 0 open_only
 }
 pids=()
-for g in 0 1 2; do
+for g in 0 1 2 3; do
   one_gun "$g" &
   pids+=("$!")
 done
@@ -49,3 +49,4 @@ done
 if (( status != 0 )); then exit 1; fi
 wc -l "$dest/"*.csv
 python3 tests/economy.py "$dest"
+python3 -B tests/audit_test.py "$dest"

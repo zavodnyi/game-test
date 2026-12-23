@@ -24,7 +24,7 @@ func trial(job: int, parked: bool, wing: int, seed_id: int, rank: int) -> bool:
 	return false
 
 func _initialize():
-	for rank in [0,5]:
+	for rank in [0,7]:
 		for j in Coast.COUNT:
 			var wins := [0,0]
 			for h in 2:

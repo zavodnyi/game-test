@@ -3,23 +3,28 @@ extends RefCounted
 ## separate authored timeline. A random enemy wave can never replace an objective.
 enum Job { DEPARTURE, PASS, WATER, SWARM, LIGHT, CORSAIR, BRIDGE, ORE, STING, BATTERY, CRYSTAL, KEEP, MAIL, TENT, SILK, RAMS, DANCE, LOOP,
 	MEDIC, GLASS, CLOCK, TWINS, RANGE, SLALOM, RETURN,
-	SLIDE, FEINT, CHAINFALL, TUNNEL, SAPPERS, CALDERA, QUARRY, SCOUT, FREEDOM, REFUGE, BANK, NARROWS, CROSSFIRE }
+	SLIDE, FEINT, CHAINFALL, TUNNEL, SAPPERS, CALDERA, QUARRY, SCOUT, FREEDOM, REFUGE, BANK, NARROWS, CROSSFIRE,
+	FLATS, TWILIGHT, SHELL, LEVIATHAN, EDGE, SPRINGS, MIRAGE, DIVERS, THAW, PRISM, HAZE, MANTA, CARGO, LETTER, DOVE, LAMP, FACET, CRACK, ADRIFT }
 enum Ally { GUNNER, SHIELD, ENGINEER }
-enum Event { GATE, FLASK, LANTERN, MINE, LETTER, CHAIN, HARPOON, FUSE, RIGGING, SAIL, STAFF, MAST, AID, BOAT, VANE, FLAG, RESCUE, RELIC, INGOT, PENNANT, RAFT, COVER }
-enum Place { PORT, ROCKS, SUN, WELLS, BEACON, HIVE, FORT, AQUEDUCT, MINE, SHRINE, WALL, CAVES, FOUNDRY, BAZAAR, NIGHT, TERRACE, VOLCANO }
+enum Event { GATE, FLASK, LANTERN, MINE, LETTER, CHAIN, HARPOON, FUSE, RIGGING, SAIL, STAFF, MAST, AID, BOAT, VANE, FLAG, RESCUE, RELIC, INGOT, PENNANT, RAFT, COVER, ARCH, VENT, DINGHY, WATER, MARKET, NOTE, WICK }
+enum Place { PORT, ROCKS, SUN, WELLS, BEACON, HIVE, FORT, AQUEDUCT, MINE, SHRINE, WALL, CAVES, FOUNDRY, BAZAAR, NIGHT, TERRACE, VOLCANO, SALT, ICE, PALACE }
 # Values of Job are permanent save keys. Only STORY defines their order.
-const STORY := [0,1,12,2,3,13,14,15,16,17,4,5,6,25,7,26,8,27,9,28,10,29,30,11]
+const STORY := [0,1,12,2,3,13,14,15,16,17,4,5,6,25,7,26,8,27,9,28,10,29,30,11,38,39,40,41,42,43,44,45,46,47,48,49]
 const PAGES := [[0,1,12,2,3,13],[14,15,16,17,4,5],[6,25,7,26,8,27],[9,28,10,29,30,11],
-	[18,19,20,21],[22,23,24],[31,32,33,34],[35,36,37]]
+	[18,19,20,21],[22,23,24],[31,32,33,34],[35,36,37],
+	[38,39,40,41,42,43],[44,45,46,47,48,49],[50,51,52,53],[54,55,56]]
+const PAGE_ORDER := [0,1,2,3,8,9,4,5,6,7,10,11]
 const PAGE_NAMES := ["Янтарный берег  I","Янтарный берег  II","Алые скалы  I","Алые скалы  II",
-	"Дела берега","Кубок берега","Дела скал","Кубок скал"]
+	"Дела берега","Кубок берега","Дела скал","Кубок скал","Соляное море  I","Соляное море  II","Дела моря","Кубок моря"]
 const SIDE := {Job.MEDIC:Job.MAIL,Job.GLASS:Job.TENT,Job.CLOCK:Job.RAMS,Job.TWINS:Job.LOOP,
 	Job.RANGE:Job.MAIL,Job.SLALOM:Job.PASS,Job.RETURN:Job.LIGHT,
 	Job.QUARRY:Job.SLIDE,Job.SCOUT:Job.FEINT,Job.FREEDOM:Job.CHAINFALL,Job.REFUGE:Job.SAPPERS,
-	Job.BANK:Job.TUNNEL,Job.NARROWS:Job.BATTERY,Job.CROSSFIRE:Job.CALDERA}
-const KITS := {Job.RANGE:1,Job.SLALOM:2,Job.RETURN:0,Job.BANK:0,Job.NARROWS:1,Job.CROSSFIRE:2}
-const COUNT := Job.CROSSFIRE + 1
-const BOSS_JOBS := [Job.CORSAIR,Job.STING,Job.KEEP,Job.CHAINFALL,Job.CALDERA]
+	Job.BANK:Job.TUNNEL,Job.NARROWS:Job.BATTERY,Job.CROSSFIRE:Job.CALDERA,
+	Job.CARGO:Job.FLATS,Job.LETTER:Job.SHELL,Job.DOVE:Job.MIRAGE,Job.LAMP:Job.HAZE,
+	Job.FACET:Job.PRISM,Job.CRACK:Job.SHELL,Job.ADRIFT:Job.HAZE}
+const KITS := {Job.RANGE:1,Job.SLALOM:2,Job.RETURN:0,Job.BANK:0,Job.NARROWS:1,Job.CROSSFIRE:2,Job.FACET:0,Job.CRACK:3,Job.ADRIFT:1}
+const COUNT := Job.ADRIFT + 1
+const BOSS_JOBS := [Job.CORSAIR,Job.STING,Job.KEEP,Job.CHAINFALL,Job.CALDERA,Job.LEVIATHAN,Job.MIRAGE,Job.MANTA]
 
 static func sheet(id: int) -> int:
 	for i in PAGES.size():
@@ -31,18 +36,24 @@ static func number(id: int) -> String:
 	if id in KITS:
 		return "И%d"%(KITS.keys().find(id)+1)
 	if id in SIDE:
-		return "П%d"%(id-Job.QUARRY+5 if id>=Job.QUARRY else id-Job.MEDIC+1)
+		return "П%d"%(id-Job.CARGO+9 if id>=Job.CARGO else id-Job.QUARRY+5 if id>=Job.QUARRY else id-Job.MEDIC+1)
 	return str(STORY.find(id)+1)
 
 static func cliffs(id: int) -> bool:
-	return (id >= Job.BRIDGE and id <= Job.KEEP) or id>=Job.SLIDE
+	return (id >= Job.BRIDGE and id <= Job.KEEP) or (id>=Job.SLIDE and id<Job.FLATS)
+
+static func salt(id: int) -> bool:
+	return id>=Job.FLATS and id<COUNT
 
 const PER_REGION := 6
-const REGIONS := ["Янтарный берег","Алые скалы"]
+const REGIONS := ["Янтарный берег","Алые скалы","Соляное море"]
 const DETOUR_HEAL := 20
 const RISK_BONUS := 85
 # The choice applies to the second leg only, independently of the camp card.
 const FORKS := {
+	Job.EDGE: [
+		["Белая дуга","Арки на зеркальной глади","Ремонт у ледокола",0],
+		["Путь гейзеров","Обходи трещины","Остерегайся ныряльщиков",0]],
 	Job.TUNNEL: [
 		["Акведук","Два замка в воротах","Обход через водопады",0],
 		["Шахта","Три замка в воротах","Короткие очереди по рунам",2]],
@@ -97,15 +108,72 @@ const HINTS := [
 	"Расчищай путь ударами по трещинам",
 	"Бей в зеркало. Луч пробьёт камень за ним",
 	"Дождись линии и пробей оба тарана",
-	"Коснись щита вне красной линии огня"]
+	"Коснись щита вне красной линии огня",
+	"Веди прицел к ледяной арке заранее",
+	"У настоящего мага видна тёмная тень",
+	"Два попадания подряд расколют лёд",
+	"Прикрой ледокол. У змея бей по яркой пластине",
+	"Следи за трещинами. Целься в безопасный проход",
+	"Уведи корабль от трещины к синей метке",
+	"Ищи тень. Отражения лишат заряда",
+	"Следи за кругами. Бей сразу после всплытия",
+	"Разбей ледяную клетку и коснись лодки",
+	"Выстрели в зеркало, затем в отражённый луч",
+	"Следи за вспышками торпед в тумане",
+	"Отрази луч, сбей кристалл на хвосте и атакуй",
+	"Забери воду и обменяй её у соляной лавки",
+	"Разбей тайник. Коснись письма, пока оно летит",
+	"Бей по замкам в порядке золотых меток",
+	"Лови огни. Пропущенный огонь гасит фитиль",
+	"Сбей золотую грань, затем голубую",
+	"Заморозь жука, расколи его вторым выстрелом",
+	"Защищай льдину. Бей по летящим торпедам"]
 const LABELS := ["Первый караван", "Сухое русло", "Три колодца", "Рой в полдень", "Последний маяк", "Красный корсар",
 	"В тени моста", "Золотые жилы", "Жало нефрита", "Огневые точки", "Хрустальный грот", "Крепость на ходу", "Почтовый вымпел","Бирюзовый тент","Шёлк или сталь","Каменный нос","Пляска ковров","Петля в песке",
 	"Лекарь в пути","Стеклодув","Песчаные часы","Братья по ветру","Один выстрел","Слалом","Возврат отправителю",
-	"Каменная лавина","Ложная тревога","Горячие цепи","Тоннель","Подрывники","Пасть вулкана","Груз каменотёса","Сигнальщик","Отбитый молот","Запасной пролёт","Отскок","Узкое горло","По обе стороны"]
+	"Каменная лавина","Ложная тревога","Горячие цепи","Тоннель","Подрывники","Пасть вулкана","Груз каменотёса","Сигнальщик","Отбитый молот","Запасной пролёт","Отскок","Узкое горло","По обе стороны",
+	"Белая гладь",
+	"Двойники",
+	"Ледяное стекло",
+	"Ледяной левиафан",
+	"По тонкой кромке",
+	"Бурлящая соль",
+	"Королева миражей",
+	"Мёртвая зыбь",
+	"Колёса во льду",
+	"Преломление",
+	"Через туман",
+	"Зеркальная манта",
+	"Соль для порта",
+	"Письмо подо льдом",
+	"Крылья на привязи",
+	"Ночная смена",
+	"Чистая грань",
+	"Треск льда",
+	"Без руля"]
 const PLACES := [Place.PORT, Place.ROCKS, Place.WELLS, Place.HIVE, Place.BEACON, Place.FORT,
 	Place.AQUEDUCT, Place.MINE, Place.SHRINE, Place.WALL, Place.CAVES, Place.FOUNDRY, Place.SUN, Place.BAZAAR, Place.NIGHT, Place.ROCKS, Place.NIGHT, Place.SUN,
 	Place.WELLS, Place.NIGHT, Place.SUN, Place.BAZAAR, Place.ROCKS, Place.AQUEDUCT, Place.BEACON,
-	Place.ROCKS,Place.TERRACE,Place.WALL,Place.CAVES,Place.AQUEDUCT,Place.FOUNDRY,Place.MINE,Place.TERRACE,Place.WALL,Place.ROCKS,Place.CAVES,Place.WALL,Place.FOUNDRY]
+	Place.ROCKS,Place.TERRACE,Place.WALL,Place.CAVES,Place.AQUEDUCT,Place.FOUNDRY,Place.MINE,Place.TERRACE,Place.WALL,Place.ROCKS,Place.CAVES,Place.WALL,Place.FOUNDRY,
+	17,
+	19,
+	18,
+	17,
+	17,
+	18,
+	19,
+	17,
+	18,
+	19,
+	17,
+	18,
+	17,
+	18,
+	19,
+	19,
+	19,
+	18,
+	17]
 const TASKS := [
 	"Выбери три цели и прикрой груз.",
 	"Отметь прицелом 5 из 8 ворот.",
@@ -144,7 +212,26 @@ const TASKS := [
 	"Пробей 9 из 12 завалов.",
 	"Пробей 9 стен рикошетом.",
 	"Останови 14 из 20 таранов.",
-	"Укройся от 10 из 14 залпов."]
+	"Укройся от 10 из 14 залпов.",
+	"Проведи караван через 10 арок.",
+	"Сбей 8 магов среди двойников.",
+	"Расколи 10 ледяных панцирей.",
+	"Разбей броню и победи змея.",
+	"Обойди 9 выбросов соли.",
+	"Избеги 11 выбросов.",
+	"Одолей королеву и двойников.",
+	"Останови 10 ныряльщиков.",
+	"Спаси 8 из 12 лодок.",
+	"Открой 9 шлюзов лучом.",
+	"Перехвати 11 торпед.",
+	"Победи Зеркальную манту.",
+	"Обменяй воду на 8 мешков.",
+	"Собери 8 частей письма.",
+	"Выпусти 9 белых голубей.",
+	"Не дай фонарю погаснуть.",
+	"Настрой 9 отражателей.",
+	"Разбей 11 панцирей.",
+	"Перехвати 13 торпед."]
 const MASTERY := [
 	"Сбей два заряда ядром или вспышкой", "Пройди все восемь ворот",
 	"Доставь все восемь фляг", "Срази трёх летунов одной вспышкой",
@@ -169,7 +256,26 @@ const MASTERY := [
 	"Пройди все 12 завалов",
 	"Разбей все 12 стен",
 	"Пробей 6 пар одним болтом",
-	"Избеги всех 14 залпов"]
+	"Избеги всех 14 залпов",
+	"Пройди все 14 арок",
+	"Ни разу не задень иллюзию",
+	"Расколи 12 панцирей",
+	"Сбереги все секции ледокола",
+	"Пройди все 12 участков",
+	"Пройди все 14 гейзеров",
+	"Не попади ни в одну копию",
+	"Сбей 6 за первые 2,5 с",
+	"Освободи все 12 лодок",
+	"Открой все 12 шлюзов",
+	"Перехвати все 14 торпед",
+	"Отрази каждый луч манты",
+	"Привези 12 мешков соли",
+	"Собери все 12 обрывков",
+	"Выпусти всех 12 голубей",
+	"Сохрани полный фитиль",
+	"Не ошибись ни разу",
+	"Разбей 12 без пропуска",
+	"Перехвати все 16 торпед"]
 const CREW := ["Канонерка", "Страж", "Механик"]
 const PERKS := [
 	["9 урона каждые 1,5 с", "Вспышка бьёт на 12 сильнее"],
@@ -177,7 +283,26 @@ const PERKS := [
 	["Ремонт 6 ед. за 10 секунд", "Вспышка чинит ещё 8 ед."]
 ]
 const FIRST_CLEAR := [60,75,90,105,120,160,135,150,200,165,180,240,100,150,165,170,180,185,170,180,195,205,140,150,175,
-	170,185,260,195,210,310,195,200,215,220,180,185,200]
+	170,185,260,195,210,310,195,200,215,220,180,185,200,
+	225,
+	240,
+	250,
+	335,
+	255,
+	265,
+	360,
+	275,
+	280,
+	290,
+	300,
+	420,
+	245,
+	250,
+	270,
+	290,
+	200,
+	215,
+	225]
 # Scarlet Cliffs use formation-driven legs instead of the coast clock.
 const SQUADS := [
 	[],[],[],[],[],[],
@@ -213,7 +338,7 @@ const MARK_LIMIT := 470.0
 const GATE_ROOM := 103.0
 
 # Scalar route state is saved at a safe stop with the two RNG states.
-var log := {"false_hits":0,"piers":2,"chain_best":0,"reflections":0,"burns":0,"doubles":0,
+var log := {"copies":0,"wick":4,"iceboat":4,"water":0,"quick":0,"frost_chain":0,"frost_best":0,"rays":0,"false_hits":0,"piers":2,"chain_best":0,"reflections":0,"burns":0,"doubles":0,
 	"treasure":false,"aims":0,"kits":0,"lamps":5,"sand":138.0,"boats":[0,0],"bolts":0,"missed":0,"full":false,
 	"early":false,"merchant":0,"silk":3,"mended":false,"sails":0,"breach":0,
 	"fast":0,"chain":0,"best":0,"mast":3,"battery":0,"returned":0,"counter":0,"streak":0,"seals":0}
@@ -270,6 +395,10 @@ func settled() -> bool:
 	return obstacles.is_empty() and index == plan.size()
 
 func success() -> bool:
+	if salt(job):
+		if job==Job.LAMP: return log.wick>0
+		if job==Job.LEVIATHAN: return log.iceboat>0
+		return found>=SALT_GOALS[job-Job.FLATS][1]
 	if job in OBJECTIVES:
 		return found >= OBJECTIVES[job][1]
 	match job:
@@ -305,6 +434,15 @@ func success() -> bool:
 	return true
 
 func mastered() -> bool:
+	if salt(job):
+		match job:
+			Job.LAMP: return log.wick==4
+			Job.LEVIATHAN: return log.iceboat==4
+			Job.MANTA: return log.burns==0 and log.rays>=2
+			Job.MIRAGE,Job.TWILIGHT,Job.FACET: return log.copies==0
+			Job.DIVERS: return log.quick>=6
+			Job.CRACK: return log.frost_best>=12
+		return found>=SALT_GOALS[job-Job.FLATS][2]
 	if job in OBJECTIVES:
 		return found == OBJECTIVES[job][2]
 	match job:
@@ -347,6 +485,17 @@ func mastered() -> bool:
 func counter() -> String:
 	if escaped:
 		return "Босс ушёл из боя"
+	if salt(job):
+		var data: Array = SALT_GOALS[job-Job.FLATS]
+		match job:
+			Job.LAMP: return "Фитиль %d/4"%log.wick
+			Job.LEVIATHAN: return "Ледокол %d/4"%log.iceboat
+			Job.MIRAGE: return "Ложные цели %d"%log.copies
+			Job.MANTA: return "Лучи %d • Ожоги %d"%[log.rays,log.burns]
+			Job.DIVERS: return "Сбито %d/10 • Быстро %d/6"%[found,log.quick]
+			Job.CARGO: return "Соль %d/8 • Вода %d"%[found,log.water]
+			Job.CRACK: return "Сбито %d/11 • Серия %d/12"%[found,log.frost_best]
+		return "%s %d/%d"%[data[0],found,data[2] if success() else data[1]]
 	if job in OBJECTIVES:
 		var goal: Array = OBJECTIVES[job]
 		return "%s  %d / %d" % [goal[0],found,goal[2] if success() else goal[1]]
@@ -386,3 +535,24 @@ func counter() -> String:
 		Job.STING: return "Удары жала  %d" % stings
 		Job.KEEP: return "Открытия котла  %d" % openings
 	return ""
+
+const SALT_GOALS := [
+	["Арки", 10, 14],
+	["Маги", 8, 12],
+	["Панцири", 10, 12],
+	["Защита", 0, 0],
+	["Проходы", 9, 12],
+	["Обходы", 11, 14],
+	["Обманки", 0, 0],
+	["Ныряльщики", 10, 6],
+	["Лодки", 8, 12],
+	["Шлюзы", 9, 12],
+	["Торпеды", 11, 14],
+	["Отражено", 0, 0],
+	["Мешки", 8, 12],
+	["Письма", 8, 12],
+	["Птицы", 9, 12],
+	["Фитиль", 0, 0],
+	["Грани", 9, 12],
+	["Панцири", 11, 12],
+	["Торпеды", 13, 16]]

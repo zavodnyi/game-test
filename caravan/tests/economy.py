@@ -42,6 +42,12 @@ def arrived(r):
     return bool(int(r["stars"]) & 1)
 
 
+# Cumulative prices, independent of the runtime code. Check every transaction,
+# including losses and resuming a saved leg, before looking at global averages.
+COSTS = [0, 270, 910, 2060, 4160, 7860, 12310, 18010]
+SAKURA = [850, 320, 380]
+
+
 def audit_profiles(folder, scenario):
     rows = read(folder / (scenario + ".csv"))
     profiles = group(rows, "profile")
@@ -51,6 +57,7 @@ def audit_profiles(folder, scenario):
     # Spending is calculated independently of the in-game wallet.
     for profile, attempts in profiles.items():
         prev, counts, cleared, order = 0, [0, 0, 0], set(), []
+        cosmetics = SAKURA.copy() if scenario == "sakura" else []
         elapsed = 0
         for r in attempts:
             job = r["id"]
@@ -59,11 +66,19 @@ def audit_profiles(folder, scenario):
             gold, bank, first, ad, spent = (int(r[k]) for k in ("gold", "bank", "first", "video", "spent"))
             require(min(gold, bank, first, ad, spent) >= 0, tag + " negative balance")
             require(prev + gold + ad - spent == bank, tag + " wallet drift")
+            purse = prev + gold + ad
             prev = bank
             elapsed += float(r["seconds"])
             levels = [int(r[k]) for k in ("hull", "gun_level", "sun")]
-            require(all(old <= new <= 5 for old, new in zip(counts, levels)), tag + " upgrades")
+            require(all(old <= new <= 7 for old, new in zip(counts, levels)), tag + " upgrades")
+            limit = 7 if "44" in cleared or (job == "44" and arrived(r)) else 6 if "11" in cleared or (job == "11" and arrived(r)) else 5
+            require(max(levels) <= limit, tag + " chapter lock bypassed")
             require(max(levels)-min(levels) <= 1, tag + " purchase rotation")
+            while cosmetics and purse >= cosmetics[0]:
+                purse -= cosmetics.pop(0)
+            require(not cosmetics or not any(levels), tag + " upgrades before wardrobe")
+            debited = sum(COSTS[new] - COSTS[old] for old, new in zip(counts, levels))
+            require(purse - debited == bank, tag + " shop price mismatch")
             r["start_levels"] = sum(counts)
             r["levels"] = sum(levels)
             r["elapsed"] = elapsed
@@ -79,16 +94,16 @@ def audit_profiles(folder, scenario):
                 require(gold >= min(low, int(r["active"]) // 2), tag + " missing salvage")
                 require(first == ad == 0 and gold <= cap and gold <= int(r["active"]) // 2,
                         tag + " failure payout or duplicate checkpoint")
-            if r["mode"] == "story" and arrived(r) and r["stage"] == "24":
+            if r["mode"] == "story" and arrived(r) and r["stage"] == "36":
                 end_story.append(sum(counts))
-        require(len(cleared) == 38, f"{scenario} {profile} incomplete")
+        require(len(cleared) == 57, f"{scenario} {profile} incomplete")
         if not ordered:
             ordered = order
         require(ordered == order, f"{scenario} route mismatch")
         times.append(elapsed)
         story_times.append(sum(float(r["seconds"]) for r in attempts if r["mode"] == "story"))
-        costs = [0,270,910,2060,4160,7860]
-        used = sum(costs[n] for n in counts) + (1550 if scenario == "sakura" else 0)
+        require(not cosmetics, f"{scenario} incomplete set")
+        used = sum(COSTS[n] for n in counts) + (sum(SAKURA) if scenario == "sakura" else 0)
         require(used == total(attempts, "spent"), f"{scenario} unexpected shop total")
         banks.append(prev)
     by_stage = group(rows, "id")
@@ -114,7 +129,8 @@ def audit_profiles(folder, scenario):
             loss_median=med(losses, "gold") if losses else "", videos=total(batch, "video"),
             spent=total(batch, "spent"), wallet_median=med(wins, "bank"), upgrades_after=med(wins, "levels"),
             seconds_to_clear=med(wins, "elapsed")))
-    require(median(end_story) >= 11, f"{scenario} insufficient progression")
+    require(15 <= median(end_story) < 21, f"{scenario} progression out of range")
+    require(median(end_story) < 18 or scenario == "video", "too many ranks before side missions")
     print(scenario, "runs", len(rows), "seconds min/median/max", round(min(times)), round(median(times)), round(max(times)),
           "story", round(median(story_times)), "story upgrades", median(end_story), "bank", median(banks))
     return report
@@ -123,23 +139,24 @@ def audit_profiles(folder, scenario):
 def audit_balance(folder, stages):
     matrix = {}
     for mode in ("precise", "alt", "mixed", "max", "slow", "zero", "spam", "hold"):
-        rows = [r for gun in range(3) for r in read(folder / f"{mode}{gun}.csv")]
+        rows = [r for gun in range(4) for r in read(folder / f"{mode}{gun}.csv")]
         matrix[mode] = group(rows, "job")
         wins = sum(map(arrived, rows))
         print(mode, "wins", wins, "/", len(rows), "perfect", sum(r["stars"] == "7" for r in rows))
         if mode in ("hold", "spam"):
             require(wins == 0, mode + " won without retargeting")
+        if mode in ("precise", "alt"):
+            require(wins == len(rows), f"{mode} pilot lost a mission")
         if mode == "precise":
-            t = sum(int(r["time"]) for r in rows) / 9
-            require(6900 <= t <= 7800, f"campaign duration {t}")
-            require(wins == len(rows), "precise pilot lost a mission")
+            t = sum(int(r["time"]) for r in rows) / 12
+            require(10300 <= t <= 11800, f"campaign duration {t}")
     report = []
     for s in stages:
         job = s["job"]
         row = dict(stage=s["stage"], job=job, name=s["name"], tier=s["tier"])
         for mode, groups in matrix.items():
             batch = groups[job]
-            expected = 18 if mode in ("mixed", "max", "slow", "zero") else 9
+            expected = 24 if mode in ("mixed", "max", "slow", "zero") else 12
             if s["mode"] == "trial" and mode in ("max", "slow", "zero", "alt"):
                 expected = 0
             require(len(batch) == expected, f"sample {mode} job {job}")
@@ -149,15 +166,29 @@ def audit_balance(folder, stages):
                 row["perfect"] = sum(r["stars"] == "7" for r in batch)
                 require(row["perfect"], f"three stars unreachable {job}")
             if mode == "mixed":
-                for gun in range(3):
+                for gun in range(4):
                     row[f"gun{gun}"] = sum(arrived(r) and int(r["gun"]) == gun for r in batch)
         report.append(row)
     # Compare like-for-like: contract and fixed-kit trial results do not
     # depend on owned upgrades. Late bosses still need active decisions.
-    late = [row for row in report if row["stage"].isdigit() and int(row["stage"]) >= 13]
+    late = [row for row in report if row["stage"].isdigit() and int(row["stage"]) >= 25]
     require(sum(s["max"] for s in late) > sum(s["zero"] for s in late), "upgrades provide no advantage")
-    require(sum(s["slow"] for s in late) < .85 * 18 * len(late), "slow aiming bypasses the final chapter")
+    require(sum(s["slow"] for s in late) < .85 * 24 * len(late), "slow aiming bypasses the final chapter")
     return report
+
+
+def audit_orders(folder):
+    by_style = group(read(folder / "orders.csv"), "style")
+    for mode in ("precise", "mixed", "hold", "spam"):
+        rows = by_style.get(mode, [])
+        pairs = {(r["date"], r["contract"]) for r in rows}
+        require(len(rows) == len(pairs) == 140, f"contract sample {mode}")
+        wins = sum(map(arrived, rows))
+        if mode in ("hold", "spam"):
+            require(not wins, "passive contract clear")
+        if mode == "precise":
+            require(all(r["stars"] == "7" for r in rows), "contract mastery")
+        print("orders", mode, "wins", wins, "/", len(rows))
 
 
 if __name__ == "__main__":
@@ -166,5 +197,6 @@ if __name__ == "__main__":
     for label in ("profiles", "sakura", "video"):
         stages.extend(audit_profiles(root, label))
     write(root / "economy.csv", stages)
-    write(root / "balance.csv", audit_balance(root, stages[:38]))
+    write(root / "balance.csv", audit_balance(root, stages[:57]))
+    audit_orders(root)
     print("ECONOMY_OK")

@@ -35,7 +35,7 @@ func saves():
 	check(p.mark(11,7)==0 and p.stars[11]==0,"no skipping")
 	for j in Coast.STORY.slice(12):
 		check(p.mark(j,1)==Coast.FIRST_CLEAR[j] and p.mark(j,7)==0,"pay once "+str(j))
-	check(p.save() and Profile.new(path).total_stars()==54,"all stars persist")
+	check(p.save() and Profile.new(path).total_stars()==90,"all stars persist")
 	var game = preload("res://main.tscn").instantiate()
 	game.captain = p
 	p.music = false

@@ -1,4 +1,4 @@
-extends "res://scripts/summit_world.gd"
+extends "res://scripts/salt_world.gd"
 
 var sparks: Array[Dictionary] = []
 var rumble := 0.0
@@ -47,6 +47,9 @@ func _desert(t: float):
 	_landscape(canvas,t,run.place(),Color(Color.WHITE,alpha))
 
 func _landscape(canvas: Rect2,t: float,scene: int,light: Color):
+	if scene>=Coast.Place.SALT:
+		_salt_scenery(canvas,t,scene,light)
+		return
 	var water := scene in [Coast.Place.WELLS,Coast.Place.BEACON,Coast.Place.FORT]
 	if scene in [Coast.Place.BAZAAR,Coast.Place.NIGHT]:
 		draw_texture_rect_region(SILK,canvas,Rect2(0,668 if scene==Coast.Place.NIGHT else 1,1182,660),light)
@@ -185,6 +188,9 @@ func _enemy(e: Dictionary):
 	if e.hit > 0.04:
 		tint = Color(1.7,1.35,1.1)
 
+	if e.kind>=Foe.SCARAB or (run.place()>=Coast.Place.SALT and e.kind in SEA_RIVALS):
+		_salt_enemy(e,tint)
+		return
 	if boss and e.get("turn",0) > 0:
 		var side := 1.0 if e.flank == Run.HIGH else -1.0
 		for i in range(-2,3):
@@ -279,6 +285,9 @@ func _obstacles(t: float):
 
 func _signal_object(obj: Dictionary, t: float):
 	var p: Vector2 = obj.p
+	if obj.kind>=Coast.Event.ARCH:
+		_salt_pickup(obj,t)
+		return
 	if obj.kind>=Coast.Event.INGOT or obj.get("bridge",false):
 		_route_marker(obj,t)
 		return
@@ -377,6 +386,9 @@ func _effects():
 		var p: Vector2 = f.p
 		var flash := pow(1.0-u, 2)
 		var tone := MINT if f.type == "sun" else GOLD
+		if f.type=="bird":
+			square(NAVIGATORS,5,p+Vector2(184*u,-92*u),97-19*u,-.25,Color(1,1,1,1-u*u))
+			continue
 		if f.type == "warning" or _special_effect(f.type,p,u):
 			continue
 		if _summit_effect(f.type,p,u): continue
@@ -448,6 +460,7 @@ func _draw():
 		if Coast.cliffs(run.coast.job):
 			_connectors()
 	_convoy(t)
+	_skipper_effect(t)
 	for e in run.foes:
 		_enemy(e)
 	_grapple()
@@ -492,6 +505,11 @@ func _draw():
 		draw_circle(ball.p,12, Color("f04fe8"))
 		draw_circle(ball.p,7, Color("fff2fc"))
 	for ball in run.shots:
+		if ball.has("frost"):
+			draw_line(ball.p,ball.p-ball.v*.048,Color("51ddff9a"),12,true)
+			jewel(ball.p,16,MINT)
+			jewel(ball.p,10,PAPER)
+			continue
 		if ball.has("bounce"):
 			_device(4,ball.bounce,108)
 			draw_line(ball.p,ball.p-ball.v*.13,MINT,12,true)

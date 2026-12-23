@@ -60,6 +60,8 @@ func _go(next: Page):
 			track = 1
 		elif trip.place() in [Coast.Place.HIVE,Coast.Place.FORT]:
 			track = 2
+		elif trip.place() >= Coast.Place.SALT:
+			track = 6 if trip.coast and trip.coast.job in Coast.BOSS_JOBS and trip.leg else 5
 		elif trip.place() >= Coast.Place.AQUEDUCT:
 			track = 4 if trip.place() in [Coast.Place.SHRINE,Coast.Place.FOUNDRY,Coast.Place.VOLCANO] else 3
 		mixer.theme(track)
@@ -102,9 +104,10 @@ func _begin(route_seed := 0, mission := -1, restore := false, contract := -1, en
 	new_relic = -1
 	unlock_news = ""
 	var look := _current_look()
-	trip = Run.new([2,2,2] if practice else captain.levels,route_seed,storm,mission,
+	trip = Run.new(([5,5,5] if Coast.salt(mission) else [2,2,2]) if practice else captain.levels,route_seed,storm,mission,
 		trial_wing if practice else captain.wing,
-		trial_gun if practice else captain.gun, captain.traits[trial_gun if practice else captain.gun],look[0],contract,Orders.today() if contract>=0 else -1,endless)
+		trial_gun if practice else captain.gun, trial_traits[trial_gun] if practice else captain.traits[captain.gun],
+		look[0],contract,Orders.today() if contract>=0 else -1,endless,trial_skipper if practice else captain.skipper)
 	trip.flag=look[1]
 	trip.wake=look[2]
 	trip.found_relics=0 if practice else captain.relics
@@ -190,6 +193,10 @@ func _finish(abandon := false):
 			news = "В атласе открыты дополнительные задания"
 		if victory and not captain.stars[job] and job in [Coast.Job.MAIL,Coast.Job.TENT]:
 			news = "На верфи открыта " + ("баллиста!" if job==Coast.Job.MAIL else "картечница!")
+		if victory and job==Coast.Job.KEEP and not captain.stars[job]:
+			news="Открыты Мира, «Ледокол» и верфь VI"
+		if victory and job==Coast.Job.MIRAGE and not captain.stars[job]:
+			news="Открыта верфь VII"
 	if victory and trip.coast:
 		var item := Style.relic(trip)
 		if item>=0 and not (captain.relics & (1<<item)):
@@ -288,7 +295,9 @@ func _action(key: String):
 				trial_wing = captain.wing
 				trial_gun = captain.gun
 				trial_look = captain.outfit()
-				selected = Coast.Job.BRIDGE
+				trial_traits = captain.traits.duplicate()
+				trial_skipper=captain.skipper
+				selected = Coast.Job.FLATS
 				_go(Page.CHART)
 		"chart":
 			if page == Page.HOME:
@@ -301,11 +310,12 @@ func _action(key: String):
 					selected = order[at+1]
 			_go(Page.CHART)
 		"index": _go(Page.INDEX)
-		"region","previous","map_0","map_1","map_2","map_3","map_4","map_5","map_6","map_7":
+		"region","previous","map_0","map_1","map_2","map_3","map_4","map_5","map_6","map_7","map_8","map_9","map_10","map_11":
 			toast_time = 0
-			var idx := posmod(Coast.sheet(selected)+(1 if key=="region" else -1),Coast.PAGES.size())
+			var pos:=Coast.PAGE_ORDER.find(Coast.sheet(selected))
+			var idx:int=Coast.PAGE_ORDER[posmod(pos+(1 if key=="region" else -1),Coast.PAGES.size())]
 			if key.begins_with("map_"):
-				idx = key.right(1).to_int()
+				idx = key.get_slice("_",1).to_int()
 			var jobs: Array = Coast.PAGES[idx]
 			selected = jobs[0]
 			for id in jobs:
@@ -337,18 +347,26 @@ func _action(key: String):
 				captain.camp = {}
 				_save()
 				_begin(0,selected)
-		"arsenal","log","skins","relics":
+		"skipper0","skipper1":
+			var id:=key.right(1).to_int()
+			if page==Page.CAPTAINS and (not id or practice or captain.stars[Coast.Job.KEEP]):
+				if practice: trial_skipper=id
+				else:
+					captain.skipper=id
+					_save()
+				_go(Page.CHART if dock_from==Page.CHART else Page.ARSENAL)
+		"arsenal","log","skins","relics","captains":
 			if page in [Page.HOME,Page.CHART,Page.YARD]:
 				dock_from = page
 			if key=="skins":
 				fitting_tab=0
 				fitting_id=_current_look()[0]
 			if key=="relics":
-				for n in Style.RELICS.size():
+				for n in range(relic_id/6*6,relic_id/6*6+6):
 					if not (captain.relics & (1<<n)):
 						relic_id=n
 						break
-			_go({"arsenal":Page.ARSENAL,"log":Page.LOG,"skins":Page.SKINS,"relics":Page.RELICS}[key])
+			_go({"arsenal":Page.ARSENAL,"log":Page.LOG,"skins":Page.SKINS,"relics":Page.RELICS,"captains":Page.CAPTAINS}[key])
 		"locate":
 			var job: int = Style.ROUTES[relic_id]
 			if not practice and not captain.available(job):
@@ -357,9 +375,11 @@ func _action(key: String):
 					job=Coast.STORY[Coast.STORY.find(job)-1]
 			selected=job
 			_go(Page.CHART)
+		"prev_album","next_album":
+			relic_id=posmod(relic_id/6+(1 if key=="next_album" else -1),3)*6
 		"relic_skin":
-			fitting_tab=0
-			fitting_id=7
+			fitting_tab=0 if relic_id<6 else 2
+			fitting_id=7 if relic_id<6 else 9+relic_id/6
 			_go(Page.SKINS)
 		"equip":
 			if page==Page.SKINS:
@@ -436,7 +456,9 @@ func _action(key: String):
 					_save()
 			elif key.begins_with("trait") and page==Page.ARSENAL:
 				var id := key[5].to_int()
-				if not practice and captain.has_arm(id):
+				if practice:
+					trial_traits[id] = key.right(1).to_int()
+				elif captain.has_arm(id):
 					captain.traits[id] = key.right(1).to_int()
 					_save()
 			elif page==Page.SKINS:
@@ -452,7 +474,7 @@ func _action(key: String):
 					_save()
 				_go(Page.SKINS)
 			elif key.begins_with("relic_") and page==Page.RELICS:
-				relic_id=key.right(1).to_int()
+				relic_id=key.get_slice("_",1).to_int()
 			elif key.begins_with("order_") and page==Page.ORDERS:
 				order_index=key.right(1).to_int()
 			elif key.begins_with("wing") and page == Page.ESCORT:
@@ -470,6 +492,7 @@ func _action(key: String):
 					_choose()
 			elif key.begins_with("upgrade") and page == Page.YARD:
 				pending = key.right(1).to_int()
+				if captain.levels[pending]>=captain.rank_limit(): return
 				var missing: int = Profile.COSTS[captain.levels[pending]] - captain.wallet
 				if missing <= 0:
 					_go(Page.CONFIRM)
@@ -487,7 +510,7 @@ func _back():
 		Page.FORK: _go(Page.STOP)
 		Page.CONFIRM: _go(Page.YARD)
 		Page.INDEX,Page.ESCORT,Page.REPLACE: _go(Page.CHART)
-		Page.ARSENAL,Page.LOG,Page.SKINS,Page.RELICS: _go(dock_from)
+		Page.ARSENAL,Page.LOG,Page.SKINS,Page.RELICS,Page.CAPTAINS: _go(dock_from)
 		Page.PURCHASE: _go(Page.SKINS)
 		Page.ORDERS: _go(Page.HOME)
 		Page.TALLY:

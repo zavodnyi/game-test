@@ -22,5 +22,11 @@ func _initialize():
 	main._action("launch")
 	main._process(0.12)
 	ok = ok and main.trip.order>=0 and main.trip.duration==90 and main.trip.legs()==1
+	main._go(main.Page.HOME)
+	main.demo=true
+	main._action("practice")
+	main._action("sail")
+	ok = ok and main.trip.coast.job==main.Coast.Job.FLATS and main.FLOTILLA.get_width()==1536
+	ok = ok and main.CURIOS.get_width()>0 and main.SALTCHART.get_width()>0 and main.mixer.TRACKS.size()==7
 	print("CARAVAN_PACK_OK" if ok else "Broken first wave, wardrobe or contract")
 	quit(0 if ok else 1)

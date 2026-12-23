@@ -14,6 +14,10 @@ static func priority(r: Run) -> Vector2:
 	var signal_at := marker(r)
 	if signal_at != Vector2.ZERO:
 		return signal_at
+	if Coast.salt(r.coast.job):
+		for e in r.foes:
+			if e.kind>=Run.Foe.SCARAB and not e.get("submerged",false) and e.hp>0 and e.p.x<1170 and not Run.Siege.protected(e) and not Run.Salt.false_target(e):
+				return e.p
 	for e in r.foes:
 		if e.kind==Run.Foe.MISSILE and e.p.x<1180 and r.coast.job==Coast.Job.RETURN:
 			return e.p
@@ -25,6 +29,7 @@ static func priority(r: Run) -> Vector2:
 static func enemy(r: Run) -> Vector2:
 	var target := Vector2(1190,0)
 	for e in r.foes:
+		if e.kind>=Run.Foe.SCARAB and (e.get("submerged",false) or Run.Salt.false_target(e)): continue
 		if e.p.x < target.x and e.hp > 0 and e.kind!=Run.Foe.DECOY and not Run.Siege.protected(e):
 			target = e.p
 	return target if target.y > 0 else Vector2.ZERO

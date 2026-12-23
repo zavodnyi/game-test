@@ -17,6 +17,8 @@ func _initialize():
 	var p = Profile.new(file)
 	check(not p.buy(0) and p.wallet == 0,"no overdraft")
 	p.wallet = 99999
+	p.stars[Run.Coast.Job.KEEP]=1
+	p.stars[Run.Coast.Job.MIRAGE]=1
 	for part in 3:
 		for i in Profile.LIMIT:
 			var before: int = p.wallet

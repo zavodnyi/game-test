@@ -28,7 +28,7 @@ func _initialize():
 			if C.SIDE[id] == story:
 				expect(p.available(id) and p.mark(id,1)==C.FIRST_CLEAR[id], "first reward %d" % id)
 				expect(p.mark(id,7)==0 and p.stars[id]==7, "improve without second reward %d" % id)
-	expect(p.total_stars()==114, "all stars")
+	expect(p.total_stars()==171, "all stars")
 	for id in C.KITS:
 		var r := Run.new([5,5,5],7,false,id,C.Ally.ENGINEER,2,1,2)
 		expect(r.gun==C.KITS[id] and r.perk==0 and r.wing==C.Ally.SHIELD, "fixed equipment %d" % id)

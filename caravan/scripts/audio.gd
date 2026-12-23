@@ -3,7 +3,8 @@ extends Node
 const CUES := ["gong","treasure","tap","buy","fire","hit","kill","hurt","magic","sun","camp","win","loss",
 	"gate","pickup","shield","heal","warning","rescue","shatter","rocket","beam"]
 const TRACKS := [preload("res://sound/road.ogg"),preload("res://sound/lagoon.ogg"),
-	preload("res://sound/raid.ogg"),preload("res://sound/crags.ogg"),preload("res://sound/siege.ogg")]
+	preload("res://sound/raid.ogg"),preload("res://sound/crags.ogg"),preload("res://sound/siege.ogg"),
+	preload("res://sound/brine.ogg"),preload("res://sound/glass.ogg")]
 var players := {}
 var music := AudioStreamPlayer.new()
 var enabled := true

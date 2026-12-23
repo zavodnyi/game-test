@@ -48,6 +48,10 @@ func badge(id: Badge, at: Vector2, width: float, tint := Color.WHITE):
 	_sprite(BADGES,GLYPHS[id],at,width,0.0,tint)
 
 func medallion(id: int, at: Vector2, size: float, tint := Color.WHITE):
+	if Coast.salt(id):
+		var emblem:int=[0,1,2,4,3,8,5,9,3,7,10,6,13,9,14,15,7,12,11][id-Coast.Job.FLATS]
+		frost_icon(emblem,at,size,tint)
+		return
 	if id>=Coast.Job.SLIDE:
 		trophy(id-Coast.Job.SLIDE,at,size,tint)
 		return

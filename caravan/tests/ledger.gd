@@ -13,10 +13,10 @@ func _initialize():
 	var previous := 0
 	for j in C.STORY+C.SIDE.keys():
 		var base := Run.new([0,0,0],3,false,j)
-		var full := Run.new([5,5,5],3,false,j)
+		var full := Run.new([7,7,7],3,false,j)
 		expect(base.rank==full.rank and base.schedule==full.schedule,"shop does not buff pirates %d"%j)
 		if j in C.STORY:
-			expect(base.rank>=previous and base.rank<=5,"non-decreasing threat")
+			expect(base.rank>=previous and base.rank<=7,"non-decreasing threat")
 			previous=base.rank
 		var raider := base._spawn(Run.Foe.RAIDER)
 		expect(raider.max==full._spawn(Run.Foe.RAIDER).max,"fixed enemy HP")
@@ -28,7 +28,7 @@ func _initialize():
 		expect(Economy.payment(full,0)==35 and Economy.video(full)==0,"loss rate cap")
 		full.phase=Run.Phase.DELIVERED
 		expect(Economy.video(full)==150,"video cap")
-	expect(previous==5,"last tier")
+	expect(previous==6 and Economy.tier(C.Job.LAMP)==7 and Economy.tier(C.Job.DOVE)==7,"highest threat reserved for optional raids")
 	game._begin(1,0)
 	var r: Run = game.trip
 	r.gold=250

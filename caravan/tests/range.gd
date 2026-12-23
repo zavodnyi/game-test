@@ -70,10 +70,10 @@ static func fly(r: Run,style: String,frame: int,random: RandomNumberGenerator):
 					return
 	r.steer(to+Vector2(random.randf_range(-error,error),random.randf_range(-error,error)))
 
-static func trial(job:int,style:String,seed_id:int,gun:int,levels:Array,wing:int,perk:int,alternate:bool) -> Run:
+static func trial(job:int,style:String,seed_id:int,gun:int,levels:Array,wing:int,perk:int,alternate:bool,skipper:=0) -> Run:
 	var random := RandomNumberGenerator.new()
 	random.seed = seed_id*9179+job
-	var r := Run.new(levels,seed_id,false,job,wing,gun,perk)
+	var r := Run.new(levels,seed_id,false,job,wing,gun,perk,0,-1,-1,false,skipper)
 	for frame in 60*420:
 		if r.phase==Run.Phase.CAMP:
 			var mod := r.offers[1] if r.hp*2 < r.max_hp and r.offers[1]==Run.Mod.REPAIR else r.offers[0]
